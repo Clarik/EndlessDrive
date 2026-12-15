@@ -20,7 +20,7 @@ for (const courseId of ED.COURSE_ORDER) {
       // The whole car, not only its middle, stays on the tarmac (it is 1.8 m wide).
       assert.ok(stats.worstOffset + 0.9 < run.track.roadHalfWidth + 0.1, 'wheels off the edge: ' + info);
       assert.strictEqual(stats.crashes + stats.rescues, 0, info);
-      const minimum = { straight: 4000, semi: 2800, forest: 1800, ocean: 3000 }[courseId];
+      const minimum = { straight: 4000, semi: 2800, forest: 1800, ocean: 3000, mountain: 1800, country: 3500 }[courseId];
       assert.ok(path > minimum, 'too slow: ' + info);
       assert.ok(car.z > 0, 'went the wrong way');
       if (!automatic) assert.ok(['3', '4', '5'].includes(car.gear) || courseId === 'forest', info);

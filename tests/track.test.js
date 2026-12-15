@@ -73,7 +73,7 @@ function courseStats(courseId, seed = 11) {
 
 test('the courses get twistier: Straight, then Semi straight, then Lost in the forest', () => {
   const [straight, semi, forest] = ['straight', 'semi', 'forest'].map(id => courseStats(id));
-  assert.deepStrictEqual(ED.COURSE_ORDER, ['straight', 'semi', 'forest', 'ocean']);
+  assert.deepStrictEqual(ED.COURSE_ORDER, ['straight', 'semi', 'forest', 'ocean', 'mountain', 'country']);
   assert.ok(straight.mean * 2 < semi.mean && semi.mean * 2 < forest.mean,
     `mean curvature: ${straight.mean.toFixed(4)} < ${semi.mean.toFixed(4)} < ${forest.mean.toFixed(4)}`);
   assert.ok(straight.minRadius > 300, `straight: tightest bend ${straight.minRadius.toFixed(0)} m`);

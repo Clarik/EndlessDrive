@@ -1,5 +1,7 @@
 // Builds the visible world around the car: hilly ground, road, dirt path and forest
-// (and on the ocean road the sea fence, sand and rocks; the water and fish are in ocean.js).
+// (and on the ocean road the sea fence, sand and rocks; the water and fish are in ocean.js;
+// on the mountain road the guardrail, bare rock, pines and snowy peaks far away; on the
+// normal road the fields, houses and street lights).
 // Pieces are made as the car approaches and thrown away behind it, in every direction.
 // Every height comes from track.heightAt, the same function the car stands on.
 (function (ED) {
@@ -11,7 +13,12 @@
   const ROAD_Y = 0.05, LINE_Y = 0.08, DIRT_Y = 0.04;   // lifted just above the ground
   const FENCE_POST_GAP = 2.5;     // metres between the sea fence's posts
   const FENCE_RAILS = [[0.45, 0.8], [0.95, 1.05]];     // bottom and top of each rail, above the ground
-  const GRASS = [0x3f / 255, 0x6b / 255, 0x2e / 255], SAND = [0xd8 / 255, 0xc4 / 255, 0x8f / 255];
+  const PEAKS = 14;               // snowy peaks in a ring around the mountain road ...
+  const PEAK_DISTANCE = [300, 360];   // ... this far away (metres), past the fog ...
+  const PEAK_HEIGHT = [120, 220];     // ... and this high above the road
+  const PEAK_SNOW = 0.35;         // the top share of each peak is snow
+  const WALL_COLOURS = [0xeee8dc, 0xe6d7b0, 0xd9e0e3, 0xcfa98a, 0xf2efe6];
+  const ROOF_COLOURS = [0x9b3a2a, 0x6d4630, 0x55585e, 0x7f2f25];
 
   // Adds two triangles for a flat quad, ordered so the face points up.
   function pushQuad(out, a, b, c, d) {
@@ -68,7 +75,7 @@
 
   // One square cell of hilly ground: a grid of points at the ground height, with
   // normals from the slope so the hills are lit and shaded.
-  function groundMesh(track, cellX, cellZ, material, sandy) {
+  function groundMesh(track, cellX, cellZ, material, coloured) {
     const THREE = globalThis.THREE;
     const n = Math.round(ED.CELL_SIZE / GROUND_STEP);
     const x0 = cellX * ED.CELL_SIZE, z0 = cellZ * ED.CELL_SIZE;
@@ -79,7 +86,7 @@
     }
     const count = (n + 1) * (n + 1);
     const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3);
-    const colours = sandy ? new Float32Array(count * 3) : null;   // the ocean road: grass, then sand
+    const colours = coloured ? new Float32Array(count * 3) : null;   // sand, rock or fields
     for (let j = 0; j <= n; j++) {
       for (let i = 0; i <= n; i++) {
         const k = j * (n + 1) + i, at = (j + 1) * side + (i + 1);
@@ -87,10 +94,7 @@
         const sx = (h[at + 1] - h[at - 1]) / (2 * GROUND_STEP), sz = (h[at + side] - h[at - side]) / (2 * GROUND_STEP);
         const len = Math.sqrt(sx * sx + 1 + sz * sz);
         normals.set([-sx / len, 1 / len, -sz / len], k * 3);
-        if (colours) {
-          const sand = track.sandAt(x0 + i * GROUND_STEP, z0 + j * GROUND_STEP);
-          colours.set(GRASS.map((g, c) => g + (SAND[c] - g) * sand), k * 3);
-        }
+        if (colours) colours.set(track.groundColourAt(x0 + i * GROUND_STEP, z0 + j * GROUND_STEP), k * 3);
       }
     }
     const index = [];
@@ -123,7 +127,14 @@
       const onTop = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
       this.materials = {
         grass: new THREE.MeshLambertMaterial({ color: 0x3f6b2e }),
-        coastGround: new THREE.MeshLambertMaterial({ vertexColors: true }),
+        colouredGround: new THREE.MeshLambertMaterial({ vertexColors: true }),
+        wall: new THREE.MeshLambertMaterial({ color: 0xffffff }),
+        roof: new THREE.MeshLambertMaterial({ color: 0xffffff }),
+        pole: new THREE.MeshLambertMaterial({ color: 0x8c9196 }),
+        lamp: new THREE.MeshBasicMaterial({ color: 0xfff1c2 }),
+        // The peaks stand past the fog, so the fog leaves them alone and they show as far mountains.
+        peakRock: new THREE.MeshLambertMaterial({ color: 0x7d8796, fog: false, flatShading: true }),
+        peakSnow: new THREE.MeshLambertMaterial({ color: 0xf4f7fb, fog: false, flatShading: true }),
         fence: new THREE.MeshLambertMaterial({ color: 0xb9c0c6, side: THREE.DoubleSide }),
         rock: new THREE.MeshLambertMaterial({ color: 0xffffff }),
         asphalt: new THREE.MeshLambertMaterial({ color: 0x3a3b3e, ...onTop }),
@@ -136,6 +147,10 @@
       this.crownGeometry = new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0);
       this.rockGeometry = new THREE.DodecahedronGeometry(1, 0);
       this.postGeometry = new THREE.BoxGeometry(0.12, 1.15, 0.12).translate(0, 0.45, 0);
+      this.boxGeometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);   // stands on its base
+      this.roofGeometry = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+      this.peaks = null;
+      this.setTrack(track);
     }
 
     // Swaps in a new course: every road piece and tree is rebuilt on the next update.
@@ -147,17 +162,51 @@
       this.treeCells.clear();
       this.groundCells.clear();
       this.track = track;
+      if (this.peaks) { this.dispose(this.peaks); this.peaks = null; }
+      if (track.course.peaks) this.peaks = this.buildPeaks();
+    }
+
+    // A ring of snowy peaks around the mountain road. They move with the car, like the
+    // sky, so they always look far away.
+    buildPeaks() {
+      const THREE = globalThis.THREE;
+      const rand = ED.mulberry32(this.seed + 99);
+      const cone = new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0);
+      const rock = new THREE.InstancedMesh(cone, this.materials.peakRock, PEAKS);
+      const snow = new THREE.InstancedMesh(cone, this.materials.peakSnow, PEAKS);
+      const matrix = new THREE.Matrix4();
+      for (let i = 0; i < PEAKS; i++) {
+        const angle = ((i + rand() * 0.6) / PEAKS) * Math.PI * 2;
+        const distance = PEAK_DISTANCE[0] + rand() * (PEAK_DISTANCE[1] - PEAK_DISTANCE[0]);
+        const height = PEAK_HEIGHT[0] + rand() * (PEAK_HEIGHT[1] - PEAK_HEIGHT[0]);
+        const width = height * (0.9 + rand() * 0.6);
+        const x = Math.sin(angle) * distance, z = Math.cos(angle) * distance, base = -60;
+        rock.setMatrixAt(i, matrix.makeScale(width, height - base, width).setPosition(x, base, z));
+        // The cap is the same cone's top, a touch wider so it sits over the rock.
+        const capHeight = (height - base) * PEAK_SNOW;
+        snow.setMatrixAt(i, matrix.makeScale(width * PEAK_SNOW * 1.02, capHeight, width * PEAK_SNOW * 1.02)
+          .setPosition(x, height - capHeight, z));
+      }
+      for (const mesh of [rock, snow]) {
+        mesh.frustumCulled = false;
+        mesh.userData.ownGeometry = true;
+      }
+      const group = new THREE.Group();
+      group.add(rock, snow);
+      this.scene.add(group);
+      return group;
     }
 
     update(carX, carZ) {
       const cx = ED.cellOf(carX), cz = ED.cellOf(carZ);
+      if (this.peaks) this.peaks.position.set(carX, this.track.roadHeight(carZ), carZ);
 
       for (let z = cz - GROUND_VIEW_CELLS; z <= cz + GROUND_VIEW_CELLS; z++) {
         for (let x = cx - GROUND_VIEW_CELLS; x <= cx + GROUND_VIEW_CELLS; x++) {
           const key = x + ',' + z;
           if (!this.groundCells.has(key)) {
-            const sandy = Boolean(this.track.coast);
-            const mesh = groundMesh(this.track, x, z, sandy ? this.materials.coastGround : this.materials.grass, sandy);
+            const coloured = this.track.groundColourAt(x * ED.CELL_SIZE, z * ED.CELL_SIZE) !== null;
+            const mesh = groundMesh(this.track, x, z, coloured ? this.materials.colouredGround : this.materials.grass, coloured);
             this.scene.add(mesh);
             this.groundCells.set(key, mesh);
           }
@@ -217,8 +266,8 @@
       for (let z = Math.ceil(z0 / 9) * 9; z < z1; z += 9) {   // centre dashes: 3 m paint, 6 m gap
         pushStrip(paint, t.roadX, t.roadSlope, z, z + 3, 0, 0.1, h, LINE_Y);
       }
-      pushStrip(dirt, t.pathX, t.pathSlope, z0, z1, 0, ED.PATH_HALF_WIDTH, h, DIRT_Y);
-      for (const zs of t.spursBetween(z0, z1)) {
+      if (t.hasPath) pushStrip(dirt, t.pathX, t.pathSlope, z0, z1, 0, ED.PATH_HALF_WIDTH, h, DIRT_Y);
+      for (const zs of t.hasPath ? t.spursBetween(z0, z1) : []) {
         // Spurs run straight across, in 2 m steps so they lie on the ground.
         const a = t.roadX(zs), b = t.pathX(zs), w = ED.SPUR_HALF_WIDTH;
         const steps = Math.max(1, Math.ceil(Math.abs(b - a) / 2));
@@ -231,15 +280,15 @@
 
       const group = new THREE.Group();
       group.add(stripMesh(road, m.asphalt), stripMesh(paint, m.paint), stripMesh(dirt, m.dirt));
-      if (t.coast) group.add(...this.buildFence(z0, z1));
+      if (t.fence) group.add(...this.buildFence(z0, z1));
       this.scene.add(group);
       return group;
     }
 
-    // The sea fence along one piece of road: posts and two rails.
+    // The sea fence (or the mountain guardrail) along one piece of road: posts and two rails.
     buildFence(z0, z1) {
       const THREE = globalThis.THREE;
-      const t = this.track, offset = t.coast.side * t.coast.fenceOffset;
+      const t = this.track, offset = t.fence.side * t.fence.fenceOffset;
       const rails = [];
       for (const [bottom, top] of FENCE_RAILS) pushBand(rails, t.roadX, t.roadSlope, z0, z1, offset, t.heightAt, bottom, top);
       const railMesh = stripMesh(rails, this.materials.fence);
@@ -260,8 +309,11 @@
     buildTreeCell(cellX, cellZ) {
       const THREE = globalThis.THREE;
       const items = ED.treesForCell(this.track, this.seed, cellX, cellZ);
-      const trees = items.filter(item => !item.rock), rocks = items.filter(item => item.rock);
+      const trees = items.filter(item => !item.rock && !item.house && !item.pole);
+      const rocks = items.filter(item => item.rock);
       const group = new THREE.Group();
+      this.addHouses(group, items.filter(item => item.house));
+      this.addStreetLights(group, items.filter(item => item.pole));
       if (rocks.length > 0) {
         const mesh = new THREE.InstancedMesh(this.rockGeometry, this.materials.rock, rocks.length);
         const matrix = new THREE.Matrix4(), colour = new THREE.Color();
@@ -283,10 +335,13 @@
           const base = this.track.heightAt(tree.x, tree.z) - 0.4;   // a little into the ground, so slopes leave no gap
           matrix.makeScale(tree.radius, trunkHeight + 0.4, tree.radius).setPosition(tree.x, base, tree.z);
           trunks.setMatrixAt(i, matrix);
-          const crownRadius = tree.height * 0.22;
-          matrix.makeScale(crownRadius, tree.height * 0.8, crownRadius).setPosition(tree.x, base + 0.4 + trunkHeight * 0.6, tree.z);
+          // Pines on the mountain are slimmer and darker.
+          const pine = this.track.course.pines;
+          const crownRadius = tree.height * (pine ? 0.14 : 0.22);
+          matrix.makeScale(crownRadius, tree.height * (pine ? 0.9 : 0.8), crownRadius).setPosition(tree.x, base + 0.4 + trunkHeight * 0.6, tree.z);
           crowns.setMatrixAt(i, matrix);
-          crowns.setColorAt(i, colour.setHSL(0.27 + tree.shade * 0.08, 0.45, 0.18 + tree.shade * 0.12));
+          if (pine) crowns.setColorAt(i, colour.setHSL(0.36 + tree.shade * 0.05, 0.35, 0.12 + tree.shade * 0.08));
+          else crowns.setColorAt(i, colour.setHSL(0.27 + tree.shade * 0.08, 0.45, 0.18 + tree.shade * 0.12));
         });
         trunks.computeBoundingSphere();
         crowns.computeBoundingSphere();
@@ -296,9 +351,53 @@
       return { trees: items, group };
     }
 
+    // Houses: walls and a pyramid roof, square to the road.
+    addHouses(group, houses) {
+      if (houses.length === 0) return;
+      const THREE = globalThis.THREE;
+      const walls = new THREE.InstancedMesh(this.boxGeometry, this.materials.wall, houses.length);
+      const roofs = new THREE.InstancedMesh(this.roofGeometry, this.materials.roof, houses.length);
+      const matrix = new THREE.Matrix4(), turn = new THREE.Matrix4(), colour = new THREE.Color();
+      houses.forEach((house, i) => {
+        const base = this.track.heightAt(house.x, house.z) - 0.5;   // sunk a little, for slopes
+        turn.makeRotationY(house.yaw);
+        matrix.makeScale(6, house.height + 0.5, 6.5).premultiply(turn).setPosition(house.x, base, house.z);
+        walls.setMatrixAt(i, matrix);
+        walls.setColorAt(i, colour.set(WALL_COLOURS[Math.floor(house.shade * WALL_COLOURS.length)]));
+        matrix.makeScale(6.8, 2.2, 7.3).premultiply(turn).setPosition(house.x, base + house.height + 0.5, house.z);
+        roofs.setMatrixAt(i, matrix);
+        roofs.setColorAt(i, colour.set(ROOF_COLOURS[Math.floor(house.roofShade * ROOF_COLOURS.length)]));
+      });
+      walls.computeBoundingSphere();
+      roofs.computeBoundingSphere();
+      group.add(walls, roofs);
+    }
+
+    // Street lights: a pole, an arm over the edge of the road and a lamp.
+    addStreetLights(group, poles) {
+      if (poles.length === 0) return;
+      const THREE = globalThis.THREE;
+      const posts = new THREE.InstancedMesh(this.boxGeometry, this.materials.pole, poles.length);
+      const arms = new THREE.InstancedMesh(this.boxGeometry, this.materials.pole, poles.length);
+      const lamps = new THREE.InstancedMesh(this.boxGeometry, this.materials.lamp, poles.length);
+      const matrix = new THREE.Matrix4(), turn = new THREE.Matrix4();
+      poles.forEach((pole, i) => {
+        const base = this.track.heightAt(pole.x, pole.z) - 0.3, top = base + pole.height;
+        // Towards the road: square to it, away from the pole's side.
+        const s = Math.tan(pole.yaw), n = 1 / Math.sqrt(1 + s * s), ax = -pole.side * n, az = pole.side * s * n;
+        turn.makeRotationY(pole.yaw);
+        posts.setMatrixAt(i, matrix.makeScale(0.2, pole.height + 0.3, 0.2).premultiply(turn).setPosition(pole.x, base, pole.z));
+        arms.setMatrixAt(i, matrix.makeScale(2.4, 0.12, 0.12).premultiply(turn).setPosition(pole.x + ax * 1.2, top - 0.1, pole.z + az * 1.2));
+        lamps.setMatrixAt(i, matrix.makeScale(0.7, 0.15, 0.35).premultiply(turn).setPosition(pole.x + ax * 2.2, top - 0.3, pole.z + az * 2.2));
+      });
+      for (const mesh of [posts, arms, lamps]) mesh.computeBoundingSphere();
+      group.add(posts, arms, lamps);
+    }
+
     dispose(group) {
       this.scene.remove(group);
       group.traverse(obj => {     // a group, or a single mesh
+        if (obj.isInstancedMesh && obj.userData.ownGeometry) obj.geometry.dispose();
         if (obj.isInstancedMesh) obj.dispose();                 // shared geometry stays
         else if (obj.isMesh) obj.geometry.dispose();
       });

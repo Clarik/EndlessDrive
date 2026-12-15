@@ -17,6 +17,11 @@
 // drops to a beach or a cliff and on under the water, at a fixed sea level below the
 // road's lowest point. The fence is the line `coast.fenceOffset` metres from the road's
 // centre line; nothing can cross it (see Car.collideWithFence).
+//
+// The mountain road has a rock face rising on the driver's right and a drop on the left,
+// with a guardrail along the drop that works like the sea fence (track.fence). The normal
+// road runs through flat farmland with fields, houses and street lights. Both have
+// two-way traffic (see traffic.js).
 (function (ED) {
   'use strict';
 
@@ -74,11 +79,45 @@
       // fence, how wide the slope from the fence down to the sea bed is, and how deep it gets.
       coast: { side: 1, fenceGap: 1.2, width: 32, seaDepth: 4 },
     },
+    mountain: {
+      name: 'Mountain road',
+      bends: [{ amp: 30, len: 70 }, { amp: 11, len: 28 }, { amp: 2, len: 12 }],   // tight bends
+      roadHalfWidth: 3.75, pathOffset: 16, noPath: true,       // two 3.75 m lanes, no dirt path
+      treesPerCell: 40, clearing: 3, rockShare: 0.3, pines: true,
+      fog: [90, 320], light: 1.05,                              // clear air: you see the peaks
+      rise: [{ amp: 12.5, len: 140 }, { amp: 0.6, len: 60 }],  // the steepest the cap allows (9.9%)
+      hills: [{ amp: 10, size: 80 }, { amp: 3, size: 25 }],     // rocky slopes
+      // The drop's side (+1 is the driver's left), the gap from the road's edge to the
+      // guardrail, and how high the rock face is on the other side and how deep the drop.
+      mountainside: { dropSide: 1, fenceGap: 1.2, cliffHeight: 14, cliffWidth: 9, dropDepth: 35, dropWidth: 45 },
+      peaks: true,                                              // snowy peaks far away
+      traffic: { speed: 55 },                                   // km/h for a car; see traffic.js
+    },
+    country: {
+      name: 'Normal road',
+      bends: [{ amp: 45, len: 260 }, { amp: 12, len: 95 }],   // wide, easy bends
+      roadHalfWidth: 3.75, pathOffset: 18,
+      treesPerCell: 7, clearing: 4,                             // a few trees among the fields
+      fog: [80, 300], light: 1.1,
+      rise: [{ amp: 5, len: 200 }, { amp: 1.5, len: 75 }],     // gentle, up to 4.5%
+      hills: [{ amp: 2.5, size: 150 }, { amp: 0.6, size: 45 }], // nearly flat farmland
+      fields: true, housesPerCell: 2,
+      streetLights: { side: -1, gap: 45, offset: 1.3 },        // on the right, past the edge of the road
+      traffic: { speed: 80 },
+    },
   };
-  const COURSE_ORDER = ['straight', 'semi', 'forest', 'ocean'];
+  const COURSE_ORDER = ['straight', 'semi', 'forest', 'ocean', 'mountain', 'country'];
   const SEA_BELOW_ROAD = 3;       // metres from the road's lowest point down to sea level
   const LAND_ABOVE_SEA = 1.5;     // inland hollows stop this far above the sea, so no lakes
   const DEFAULT_COURSE = 'semi';
+  // Ground colours (red, green, blue from 0 to 1).
+  const GRASS = [0x3f / 255, 0x6b / 255, 0x2e / 255], SAND = [0xd8 / 255, 0xc4 / 255, 0x8f / 255];
+  const ROCK = [0x6e / 255, 0x6a / 255, 0x64 / 255];
+  const FIELD_COLOURS = [                                   // grass, young crops, wheat, ploughed earth, hay
+    [0.25, 0.45, 0.17], [0.42, 0.58, 0.2], [0.78, 0.68, 0.32], [0.45, 0.33, 0.2], [0.62, 0.6, 0.3],
+  ];
+  const FIELD_SIZE = [40, 70];                              // metres across and along each field
+  const FIELD_VERGE = 4;                                    // metres of grass kept beside the road and path
 
   function createTrack(seed, courseId = DEFAULT_COURSE) {
     const course = COURSES[courseId];
@@ -119,6 +158,7 @@
 
     // Spurs run straight across from the road centre to the path centre.
     function onSpur(x, z, margin = 0) {
+      if (course.noPath) return false;
       const zs = nearestSpurZ(z);
       if (Math.abs(z - zs) > SPUR_HALF_WIDTH + margin) return false;
       const a = roadX(zs), b = pathX(zs);
@@ -131,6 +171,7 @@
 
     // How far a point is from the edge of the road, the path or a spur, whichever is nearest.
     function distanceFromWays(x, z) {
+      if (course.noPath) return Math.abs(distanceFromRoad(x, z)) - roadHalfWidth;
       const zs = nearestSpurZ(z), a = roadX(zs), b = pathX(zs);
       const dx = Math.max(0, Math.min(a, b) - x, x - Math.max(a, b));
       const dz = Math.max(0, Math.abs(z - zs) - SPUR_HALF_WIDTH);
@@ -156,6 +197,7 @@
       const s = roadSlope(z), d = distanceFromRoad(x, z);
       const base = roadHeight(z + (s / Math.sqrt(1 + s * s)) * stationShift(d));
       if (coast) return coastHeight(x, z, base, coast.side * d);
+      if (side) return mountainHeight(x, z, base, side.dropSide * d);
       const hillShare = ED.smoothstep(FLAT_SHOULDER, FLAT_SHOULDER + HILL_BLEND, distanceFromWays(x, z));
       return hillShare > 0 ? base + hillShare * hills(x, z) : base;
     }
@@ -172,6 +214,20 @@
       return base + drop * (coast.seaLevel - coast.seaDepth - base);
     }
 
+    // The mountain road: a rock face rising beside the road on one side, and past the
+    // guardrail on the other the ground falls away. `dropward` is the distance from the
+    // road's centre line towards the drop.
+    function mountainHeight(x, z, base, dropward) {
+      const hillShare = ED.smoothstep(FLAT_SHOULDER, FLAT_SHOULDER + HILL_BLEND, distanceFromWays(x, z));
+      const hill = hillShare > 0 ? hillShare * hills(x, z) : 0;
+      if (dropward < 0) {
+        return base + side.cliffHeight * cliffShare(-dropward) + hill;
+      }
+      return base - side.dropDepth * dropShare(dropward) + hill;
+    }
+    const cliffShare = away => ED.smoothstep(roadHalfWidth + FLAT_SHOULDER, roadHalfWidth + FLAT_SHOULDER + side.cliffWidth, away);
+    const dropShare = away => ED.smoothstep(side.fenceOffset + 1, side.fenceOffset + side.dropWidth, away);
+
     // 0 on grass, 1 on the sand past the fence (for colouring the ground).
     const sandAt = (x, z) => (coast ? ED.smoothstep(coast.fenceOffset - 0.5, coast.fenceOffset + 2.5, coast.side * distanceFromRoad(x, z)) : 0);
 
@@ -186,12 +242,44 @@
       seaDepth: course.coast.seaDepth,
     };
 
+    // The mountain road's two sides.
+    const side = course.mountainside && {
+      dropSide: course.mountainside.dropSide,
+      fenceOffset: roadHalfWidth + course.mountainside.fenceGap,
+      cliffHeight: course.mountainside.cliffHeight, cliffWidth: course.mountainside.cliffWidth,
+      dropDepth: course.mountainside.dropDepth, dropWidth: course.mountainside.dropWidth,
+    };
+
+    // A line nothing can cross, on the courses that have one: the sea fence or the
+    // mountain guardrail. { side: +1 left / -1 right, fenceOffset: metres from the centre line }
+    const fence = coast ? { side: coast.side, fenceOffset: coast.fenceOffset }
+      : side ? { side: side.dropSide, fenceOffset: side.fenceOffset } : null;
+
+    // The colour of the ground at a point, on courses that colour it (null elsewhere):
+    // sand on the beach, bare rock on the mountain, fields on the farmland.
+    const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+    const fieldSeed = Math.floor(rand() * 4294967296);
+    function groundColourAt(x, z) {
+      if (coast) return mix(GRASS, SAND, sandAt(x, z));
+      if (side) {
+        const d = side.dropSide * distanceFromRoad(x, z);
+        const rocky = d < 0 ? cliffShare(-d) : 0.6 * dropShare(d);
+        return mix(GRASS, ROCK, Math.min(1, rocky * 1.4));
+      }
+      if (course.fields) {
+        if (distanceFromWays(x, z) < FIELD_VERGE) return GRASS;
+        const n = ED.hashInts(fieldSeed, Math.floor(x / FIELD_SIZE[0]), Math.floor(z / FIELD_SIZE[1]));
+        return FIELD_COLOURS[n % FIELD_COLOURS.length];
+      }
+      return null;
+    }
+
     // The steepest slope the road's waves can ever add up to.
     const maxRoadGrade = course.rise.reduce((g, r) => g + r.amp / r.len, 0);
 
     function surfaceAt(x, z) {
       if (Math.abs(distanceFromRoad(x, z)) <= roadHalfWidth) return 'road';
-      if (Math.abs(distanceFromPath(x, z)) <= PATH_HALF_WIDTH || onSpur(x, z)) return 'dirt';
+      if (!course.noPath && (Math.abs(distanceFromPath(x, z)) <= PATH_HALF_WIDTH || onSpur(x, z))) return 'dirt';
       return 'grass';
     }
 
@@ -199,7 +287,7 @@
     function isOpenGround(x, z, margin) {
       if (coast && coast.side * distanceFromRoad(x, z) > 0) return false;   // nothing grows on the sea side
       return Math.abs(distanceFromRoad(x, z)) > roadHalfWidth + margin &&
-        Math.abs(distanceFromPath(x, z)) > PATH_HALF_WIDTH + margin &&
+        (course.noPath || Math.abs(distanceFromPath(x, z)) > PATH_HALF_WIDTH + margin) &&
         !onSpur(x, z, margin);
     }
 
@@ -209,7 +297,8 @@
       distanceFromRoad, distanceFromPath,
       spursBetween, surfaceAt, isOpenGround,
       heightAt, roadHeight, roadGrade, maxRoadGrade,
-      coast, sandAt,
+      coast, sandAt, fence, mountainside: side, groundColourAt,
+      hasPath: !course.noPath,
     };
   }
 

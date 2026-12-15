@@ -1,4 +1,4 @@
-// Tree (and rock) placement. The world is split into square cells; each cell's trees come from a
+// Tree (and rock, house and street light) placement. The world is split into square cells; each cell's trees come from a
 // seed made of its grid position, so a cell looks the same every time you come back,
 // and the forest goes on in every direction.
 (function (ED) {
@@ -9,6 +9,28 @@
   // and paths, come from the course (track.course.treesPerCell and .clearing).
 
   const cellOf = v => Math.floor(v / CELL_SIZE);
+
+  // Houses on the normal road: a few near the road, never on it, the path or a track.
+  const HOUSE_RADIUS = 3.6;       // metres; a house is about 6 m square, and stops the car like a tree
+  const HOUSE_CLEARING = 6;       // metres kept between a house and the road or path
+  const HOUSE_MAX_DISTANCE = 70;  // houses stand within this distance of the road
+  const POLE_RADIUS = 0.15;       // street light poles
+
+  // The street lights whose base is in this cell: evenly spaced along one side of the road.
+  function streetLightsForCell(track, cellX, cellZ) {
+    const lights = track.course.streetLights, poles = [];
+    if (!lights) return poles;
+    const offset = track.roadHalfWidth + lights.offset;
+    const z0 = cellZ * CELL_SIZE;
+    for (let z = Math.ceil((z0 - 2 * CELL_SIZE) / lights.gap) * lights.gap; z < z0 + 3 * CELL_SIZE; z += lights.gap) {
+      const s = track.roadSlope(z), n = 1 / Math.sqrt(1 + s * s);
+      const x = track.roadX(z) + lights.side * offset * n, pz = z - lights.side * offset * s * n;
+      if (cellOf(x) !== cellX || cellOf(pz) !== cellZ) continue;
+      if (!track.isOpenGround(x, pz, 0.5)) continue;      // not across a dirt track
+      poles.push({ x, z: pz, radius: POLE_RADIUS, pole: true, height: 7, yaw: Math.atan(s), side: lights.side });
+    }
+    return poles;
+  }
 
   function treesForCell(track, seed, cellX, cellZ) {
     const rand = ED.mulberry32(ED.hashInts(seed, cellX, cellZ));
@@ -30,8 +52,18 @@
         trees.push({ x, z, height, radius, shade });
       }
     }
+    for (let i = 0; i < (track.course.housesPerCell || 0); i++) {
+      const x = (cellX + rand()) * CELL_SIZE;
+      const z = (cellZ + rand()) * CELL_SIZE;
+      const shade = rand(), roofShade = rand();
+      if (Math.abs(track.distanceFromRoad(x, z)) > HOUSE_MAX_DISTANCE) continue;
+      if (!track.isOpenGround(x, z, HOUSE_CLEARING + HOUSE_RADIUS)) continue;
+      if (trees.some(t => Math.hypot(t.x - x, t.z - z) < HOUSE_RADIUS + t.radius + 1)) continue;
+      trees.push({ x, z, radius: HOUSE_RADIUS, house: true, height: 3, yaw: Math.atan(track.roadSlope(z)), shade, roofShade });
+    }
+    trees.push(...streetLightsForCell(track, cellX, cellZ));
     return trees;
   }
 
-  Object.assign(ED, { CELL_SIZE, cellOf, treesForCell });
+  Object.assign(ED, { CELL_SIZE, cellOf, treesForCell, HOUSE_RADIUS });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

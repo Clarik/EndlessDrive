@@ -242,14 +242,15 @@
       return crashed;
     }
 
-    // The ocean road's fence: a solid barrier along the sea side that nothing can cross,
+    // The ocean road's fence (and the mountain road's guardrail, track.fence): a solid
+    // barrier along one side of the road that nothing can cross,
     // at any speed or angle. Any part of the body past it is pushed back, and the part of
     // the vehicle's motion that went into the fence is taken away, so it scrapes along
     // the fence (or stops, if it hit it straight on). The fence is everything past a line,
     // not a thin wall, so even a very fast vehicle can't jump through it between frames.
     // Returns true when it hit the fence hard.
     collideWithFence(track) {
-      const coast = track.coast;
+      const coast = track.fence;
       if (!coast) return false;
       const { circles, radius } = this.spec.body;
       let hard = false;
