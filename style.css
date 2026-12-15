@@ -1,0 +1,50 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; user-select: none;
+  font-family: system-ui, sans-serif; color: #f2f2f2; }
+canvas { display: block; }
+kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4px; font-size: 0.9em; }
+
+#message { position: fixed; top: 42%; left: 50%; transform: translate(-50%, -50%); max-width: 70vw;
+  padding: 10px 18px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); font-size: 20px;
+  text-align: center; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+#message.visible { opacity: 1; }
+
+#help { position: fixed; top: 218px; left: 16px; width: 340px; padding: 4px 16px 12px;
+  background: rgba(0, 0, 0, 0.6); border-radius: 8px; font-size: 14px; line-height: 1.45; }
+#help.hidden { display: none; }
+#help h2 { font-size: 16px; margin: 10px 0 4px; }
+#help ul { padding-left: 18px; margin: 0; }
+#help li { margin: 4px 0; }
+#help p { margin: 8px 0 0; color: #ccc; }
+#help-button { position: fixed; top: 182px; left: 16px; padding: 6px 12px; border: 0; border-radius: 6px;
+  background: rgba(0, 0, 0, 0.6); color: #f2f2f2; font-size: 13px; cursor: pointer; }
+#help-button:hover { background: rgba(40, 40, 40, 0.8); }
+
+#dash { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex;
+  align-items: center; gap: 18px; padding: 10px 20px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); }
+.readout span { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.readout small { margin-left: 4px; color: #bbb; }
+.readout.gear span { display: inline-block; width: 44px; text-align: center; font-size: 40px;
+  border: 2px solid #888; border-radius: 6px; }
+#gear.stalled { color: #ff5a4a; border-color: #ff5a4a; }
+.readout.small span { font-size: 15px; display: block; }
+.rpm { width: 180px; }
+.rpm-track { height: 12px; background: #333; border-radius: 6px; overflow: hidden; }
+#rpm-bar { height: 100%; width: 0; background: #57c26a; }
+#rpm-bar.redline { background: #ff5a4a; }
+#rpm-text { margin-top: 4px; font-size: 13px; color: #ccc; }
+#handbrake { color: #555; font-weight: 700; }
+#handbrake.on { color: #ff5a4a; }
+
+#steering { position: fixed; left: 24px; bottom: 18px; width: 180px; height: 180px; }
+#steering .rim { fill: none; stroke: #222; stroke-width: 16; }
+#steering .spoke { stroke: #333; stroke-width: 12; stroke-linecap: round; }
+#steering .hub { fill: #2a2a2a; stroke: #555; stroke-width: 2; }
+#steering .marker { fill: #e8b23a; }
+
+#shifter { position: fixed; right: 24px; bottom: 18px; width: 160px; height: 160px; padding: 6px;
+  background: rgba(0, 0, 0, 0.45); border-radius: 10px; border: 2px solid transparent; }
+#shifter.active { border-color: #e8b23a; }
+#shifter .gate { stroke: #777; stroke-width: 6; stroke-linecap: round; fill: none; }
+#shifter text { fill: #bbb; font-size: 14px; font-weight: 700; text-anchor: middle; }
+#shifter text.selected { fill: #e8b23a; }
+#stick-knob { fill: #ddd; stroke: #111; stroke-width: 2; }

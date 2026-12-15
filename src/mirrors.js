@@ -1,0 +1,77 @@
+// Rear-view and side mirrors. Each mirror is a small, low-resolution picture from a
+// camera on the car looking backwards, shown flipped left to right like a real mirror.
+(function (ED) {
+  'use strict';
+
+  // mount: camera position in car space (x left, y up, z forward).
+  // yaw: extra turn so each side mirror also shows a little of its own side.
+  const MIRRORS = [
+    { name: 'rear', width: 256, height: 64, fov: 22, mount: [0, 1.35, -2.2], yaw: 0 },
+    { name: 'left', width: 128, height: 88, fov: 32, mount: [1.0, 1.0, 0.9], yaw: -0.25 },
+    { name: 'right', width: 128, height: 88, fov: 32, mount: [-1.0, 1.0, 0.9], yaw: 0.25 },
+  ];
+  const SCREEN_SCALE = 1.25;    // mirror size on screen compared with its picture size
+  const MARGIN = 16;
+
+  class Mirrors {
+    constructor(renderer) {
+      const THREE = globalThis.THREE;
+      this.renderer = renderer;
+      this.overlay = new THREE.Scene();
+      this.overlayCamera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
+      const frameMaterial = new THREE.MeshBasicMaterial({ color: 0x111111 });
+
+      this.mirrors = MIRRORS.map(spec => {
+        const target = new THREE.WebGLRenderTarget(spec.width, spec.height);
+        const texture = target.texture;
+        texture.repeat.x = -1;          // flip left to right
+        texture.offset.x = 1;
+        const w = spec.width * SCREEN_SCALE, h = spec.height * SCREEN_SCALE;
+        const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture }));
+        const frame = new THREE.Mesh(new THREE.PlaneGeometry(w + 8, h + 8), frameMaterial);
+        frame.position.z = -0.5;
+        const holder = new THREE.Group();
+        holder.add(frame, glass);
+        this.overlay.add(holder);
+        const camera = new THREE.PerspectiveCamera(spec.fov, spec.width / spec.height, 0.3, 140);
+        return { spec, target, camera, holder, w, h };
+      });
+    }
+
+    // Places the mirrors on a screen of the given size (pixels, y up from the bottom).
+    layout(width, height) {
+      Object.assign(this.overlayCamera, { left: 0, right: width, top: height, bottom: 0 });
+      this.overlayCamera.updateProjectionMatrix();
+      for (const m of this.mirrors) {
+        const top = height - MARGIN - m.h / 2;
+        const x = m.spec.name === 'rear' ? width / 2
+          : m.spec.name === 'left' ? MARGIN + m.w / 2
+            : width - MARGIN - m.w / 2;
+        m.holder.position.set(x, m.spec.name === 'rear' ? top : top - 40, 0);
+      }
+    }
+
+    // Draws each mirror's picture. Call before rendering the main view.
+    renderViews(scene, car) {
+      const sin = Math.sin(car.heading), cos = Math.cos(car.heading);
+      for (const m of this.mirrors) {
+        const [mx, my, mz] = m.spec.mount;
+        m.camera.position.set(car.x + mx * cos + mz * sin, my, car.z - mx * sin + mz * cos);
+        // A camera looks down its own -z, so heading + yaw makes it look backwards.
+        m.camera.rotation.set(0, car.heading + m.spec.yaw, 0);
+        this.renderer.setRenderTarget(m.target);
+        this.renderer.clear();
+        this.renderer.render(scene, m.camera);
+      }
+      this.renderer.setRenderTarget(null);
+    }
+
+    // Draws the mirrors on top of the main view.
+    drawOverlay() {
+      this.renderer.clearDepth();
+      this.renderer.render(this.overlay, this.overlayCamera);
+    }
+  }
+
+  ED.Mirrors = Mirrors;
+})(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

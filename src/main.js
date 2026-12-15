@@ -1,0 +1,129 @@
+// Starts the game and runs the frame loop.
+(function (ED) {
+  'use strict';
+
+  const THREE = globalThis.THREE;
+  const SEED = 20261215;
+  const SKY = 0x9cc3d8;
+  const CRASH_MESSAGE_TIME = 2.5;   // seconds
+
+  const track = ED.createTrack(SEED);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.autoClear = false;
+  document.body.prepend(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(SKY);
+  scene.fog = new THREE.Fog(SKY, 40, 160);
+  scene.add(new THREE.HemisphereLight(0xdfefff, 0x34502a, 0.9));
+  const sun = new THREE.DirectionalLight(0xfff2d6, 1.4);
+  sun.position.set(40, 80, 20);
+  scene.add(sun);
+
+  const camera = new THREE.PerspectiveCamera(65, 1, 0.3, 400);
+  const world = new ED.World(scene, track, SEED);
+  const mirrors = new ED.Mirrors(renderer);
+  const carModel = ED.createCarModel();
+  scene.add(carModel);
+
+  const car = new ED.Car();
+  const wheel = new ED.SteeringWheel();
+  const shifter = new ED.Shifter();
+  const rescue = new ED.RoadRescue();
+  const hud = new ED.Hud();
+
+  // Start in the right-hand lane, facing along the road.
+  car.placeAt(track.roadX(0) - ED.ROAD_HALF_WIDTH / 2, 0, Math.atan(track.roadSlope(0)));
+  camera.position.set(car.x - Math.sin(car.heading) * 8, 3.4, car.z - Math.cos(car.heading) * 8);
+
+  let cockpitView = false;
+  const controls = ED.setupInput({
+    wheel, shifter,
+    onGearChosen: gear => car.setGear(gear),
+    onToggleView: () => { cockpitView = !cockpitView; },
+    onToggleHelp: () => hud.toggleHelp(),
+  });
+
+  function resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    mirrors.layout(w, h);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const cameraTarget = new THREE.Vector3();
+  function placeCamera(dt) {
+    const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
+    if (cockpitView) {
+      // Driver's seat on the left side of the car.
+      camera.position.set(car.x + 0.4 * fz + 0.2 * fx, 1.2, car.z - 0.4 * fx + 0.2 * fz);
+      cameraTarget.set(car.x + fx * 20, 1.0, car.z + fz * 20);
+    } else {
+      const follow = 1 - Math.exp(-dt * 4);
+      camera.position.x += (car.x - fx * 8 - camera.position.x) * follow;
+      camera.position.z += (car.z - fz * 8 - camera.position.z) * follow;
+      camera.position.y = 3.4;
+      cameraTarget.set(car.x + fx * 4, 1.0, car.z + fz * 4);
+    }
+    camera.lookAt(cameraTarget);
+  }
+
+  function messageFor(surface, sinceCrash) {
+    if (rescue.secondsLeft !== null) {
+      return `Too far from the road! Turn back or you'll be put back on it in ${Math.ceil(rescue.secondsLeft)} s`;
+    }
+    if (car.stalled) return 'Engine stalled. Hold Shift and move the stick to 1st (or R), then release Shift';
+    if (sinceCrash < CRASH_MESSAGE_TIME) return 'Crashed into a tree! Back out in R or steer away in 1st';
+    if (surface === 'grass') return 'Off road';
+    return '';
+  }
+
+  let distance = 0;
+  let sinceCrash = Infinity;
+  let lastTime = performance.now();
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    wheel.update(dt);
+    const surface = track.surfaceAt(car.x, car.z);
+    car.update(dt, {
+      throttle: controls.throttle,
+      brake: controls.brake,
+      handbrake: controls.handbrake,
+      wheelAngle: wheel.angle,
+      shifting: shifter.held,
+    }, surface);
+    world.update(car.x, car.z);
+    if (car.collideWithTrees(world.treesNear(car.x, car.z))) sinceCrash = 0;
+    sinceCrash += dt;
+    distance += car.speedKmh / 3.6 * dt;
+
+    if (rescue.update(dt, track.distanceFromRoad(car.x, car.z))) {
+      const spot = ED.roadSpotNear(track, car);
+      car.placeAt(spot.x, spot.z, spot.heading);
+      shifter.reset();
+      wheel.release();
+      wheel.angle = 0;
+      camera.position.set(spot.x, 3.4, spot.z);
+    }
+
+    carModel.userData.sync(car);
+    placeCamera(dt);
+
+    mirrors.renderViews(scene, car);
+    renderer.clear();
+    renderer.render(scene, camera);
+    mirrors.drawOverlay();
+
+    hud.update({ car, wheel, shifter, distance, handbrake: controls.handbrake, message: messageFor(surface, sinceCrash) });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})(globalThis.EndlessDrive);
