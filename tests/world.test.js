@@ -114,6 +114,6 @@ test('the car model and the mirrors stand on the ground and tilt with it', () =>
   const mirrors = new ED.Mirrors(null);
   const rendered = [];
   mirrors.renderer = { setRenderTarget() {}, clear() {}, render(scene, camera) { rendered.push(camera.position.y); } };
-  mirrors.renderViews(new THREE.Scene(), { x: 0, y: 12, z: 0, heading: 0, pitch: 0 });
+  mirrors.renderViews(new THREE.Scene(), { x: 0, y: 12, z: 0, heading: 0, pitch: 0, spec: ED.VEHICLES.car });
   assert.ok(rendered.every(y => y > 12.9 && y < 13.5), 'mirrors ride with the car');
 });

@@ -6,8 +6,8 @@
   const SEED = 20261215;
   const SKY = 0x9cc3d8;
   const CRASH_MESSAGE_TIME = 2.5;   // seconds
-  const CHASE_HEIGHT = 3.4;         // metres above the car
   const CAMERA_CLEARANCE = 1.2;     // the chase camera stays at least this far above the ground
+  // How far behind and above the vehicle the chase camera sits comes from the vehicle.
 
   let track = ED.createTrack(SEED);
 
@@ -39,10 +39,9 @@
   const camera = new THREE.PerspectiveCamera(65, 1, 0.3, 400);
   const world = new ED.World(scene, track, SEED);
   const mirrors = new ED.Mirrors(renderer);
-  const carModel = ED.createCarModel();
+  const car = new ED.Car(ED.VEHICLES[ED.DEFAULT_VEHICLE]);
+  let carModel = ED.createVehicleModel(car.spec);
   scene.add(carModel);
-
-  const car = new ED.Car();
   car.ground = track;                // the car stands on the hills
   const gearbox = new ED.Gearbox(car);
   const wheel = new ED.SteeringWheel();
@@ -52,7 +51,13 @@
 
   // Start in the right-hand lane, facing along the road.
   car.placeAt(track.roadX(0) - track.roadHalfWidth / 2, 0, Math.atan(track.roadSlope(0)));
-  camera.position.set(car.x - Math.sin(car.heading) * 8, car.y + CHASE_HEIGHT, car.z - Math.cos(car.heading) * 8);
+  placeChaseCamera();
+
+  // Puts the chase camera straight behind the vehicle.
+  function placeChaseCamera() {
+    const { distance, height } = car.spec.camera;
+    camera.position.set(car.x - Math.sin(car.heading) * distance, car.y + height, car.z - Math.cos(car.heading) * distance);
+  }
 
   // Keeps the on-screen gear stick in the slot of the gear in use.
   const syncStick = () => shifter.placeAt(gearbox.stickGear);
@@ -70,7 +75,17 @@
     wheel.angle = 0;
     rescue.secondsLeft = null;
     if (autopilot.active) autopilot.reset();
-    camera.position.set(spot.x - Math.sin(spot.heading) * 8, car.y + CHASE_HEIGHT, spot.z - Math.cos(spot.heading) * 8);
+    placeChaseCamera();
+  }
+
+  // V: the next vehicle, stopped on the road where the old one was.
+  function nextVehicle() {
+    car.setVehicle(ED.VEHICLES[ED.nextVehicleId(car.spec.id)]);
+    scene.remove(carModel);
+    carModel = ED.createVehicleModel(car.spec);
+    scene.add(carModel);
+    putCarOnRoad();
+    hud.showControls(controls, gearbox, track);
   }
 
   // K: the next kind of course, built around where the car is.
@@ -104,6 +119,7 @@
     onToggleTransmission: () => { gearbox.toggleAutomatic(); syncStick(); hud.showControls(controls, gearbox, track); },
     onModeChange: () => { syncStick(); hud.showControls(controls, gearbox, track); },
     onNextCourse: nextCourse,
+    onNextVehicle: nextVehicle,
     onToggleAutopilot: () => setSelfDriving(!autopilot.active),
     onPlayerInput: () => setSelfDriving(false),
     onToggleView: () => { cockpitView = !cockpitView; },
@@ -125,19 +141,21 @@
   function placeCamera(dt) {
     const fx = Math.sin(car.heading), fz = Math.cos(car.heading);
     const tilt = Math.tan(car.pitch);
+    const view = car.spec.camera;
     if (cockpitView) {
-      // Driver's seat on the left side of the car, looking along the car's own slope.
-      camera.position.set(car.x + 0.4 * fz + 0.2 * fx, car.y + 1.2 + 0.2 * tilt, car.z - 0.4 * fx + 0.2 * fz);
-      cameraTarget.set(car.x + fx * 20, car.y + 1.0 + 20 * tilt, car.z + fz * 20);
+      // Driver's seat (x left of the middle, y up, z forward), looking along the vehicle's own slope.
+      const [side, up, ahead] = car.spec.cockpit;
+      camera.position.set(car.x + side * fz + ahead * fx, car.y + up + ahead * tilt, car.z - side * fx + ahead * fz);
+      cameraTarget.set(car.x + fx * 20, car.y + up - 0.2 + 20 * tilt, car.z + fz * 20);
     } else {
       const follow = 1 - Math.exp(-dt * 4);
-      camera.position.x += (car.x - fx * 8 - camera.position.x) * follow;
-      camera.position.z += (car.z - fz * 8 - camera.position.z) * follow;
+      camera.position.x += (car.x - fx * view.distance - camera.position.x) * follow;
+      camera.position.z += (car.z - fz * view.distance - camera.position.z) * follow;
       const groundBelow = track.heightAt(camera.position.x, camera.position.z);
-      const wantedY = Math.max(car.y + CHASE_HEIGHT, groundBelow + CAMERA_CLEARANCE);
+      const wantedY = Math.max(car.y + view.height, groundBelow + CAMERA_CLEARANCE);
       camera.position.y += (wantedY - camera.position.y) * follow;
       camera.position.y = Math.max(camera.position.y, groundBelow + 0.5);   // never inside a hill
-      cameraTarget.set(car.x + fx * 4, car.y + 1.0, car.z + fz * 4);
+      cameraTarget.set(car.x + fx * 4, car.y + view.lookHeight, car.z + fz * 4);
     }
     camera.lookAt(cameraTarget);
   }

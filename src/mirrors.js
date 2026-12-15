@@ -3,13 +3,21 @@
 (function (ED) {
   'use strict';
 
-  // mount: camera position in car space (x left, y up, z forward).
+  // Where each camera sits comes from the vehicle (spec.mirrors, in vehicle space: x left,
+  // y up, z forward); the left and right mirrors are the same spot mirrored.
   // yaw: extra turn so each side mirror also shows a little of its own side.
   const MIRRORS = [
-    { name: 'rear', width: 256, height: 64, fov: 22, mount: [0, 1.35, -2.2], yaw: 0 },
-    { name: 'left', width: 128, height: 88, fov: 32, mount: [1.0, 1.0, 0.9], yaw: -0.25 },
-    { name: 'right', width: 128, height: 88, fov: 32, mount: [-1.0, 1.0, 0.9], yaw: 0.25 },
+    { name: 'rear', width: 256, height: 64, fov: 22, yaw: 0 },
+    { name: 'left', width: 128, height: 88, fov: 32, yaw: -0.25 },
+    { name: 'right', width: 128, height: 88, fov: 32, yaw: 0.25 },
   ];
+
+  // The camera position of a mirror on a vehicle.
+  function mountOf(spec, name) {
+    const { rear, side } = spec.mirrors;
+    if (name === 'rear') return rear;
+    return name === 'left' ? side : [-side[0], side[1], side[2]];
+  }
   const SCREEN_SCALE = 1.25;    // mirror size on screen compared with its picture size
   const MARGIN = 16;
 
@@ -56,7 +64,7 @@
     renderViews(scene, car) {
       const sin = Math.sin(car.heading), cos = Math.cos(car.heading);
       for (const m of this.mirrors) {
-        const [mx, my, mz] = m.spec.mount;
+        const [mx, my, mz] = mountOf(car.spec, m.spec.name);
         // Mirrors ride on the car: lifted by the ground height and tilted with the nose.
         const lift = mz * Math.tan(car.pitch || 0);
         m.camera.position.set(car.x + mx * cos + mz * sin, (car.y || 0) + my + lift, car.z - mx * sin + mz * cos);
@@ -77,5 +85,5 @@
     }
   }
 
-  ED.Mirrors = Mirrors;
+  Object.assign(ED, { Mirrors, mirrorMount: mountOf });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

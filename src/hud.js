@@ -33,6 +33,7 @@
       const mouseSteering = controls.mode === ED.MOUSE_STEERING;
       this.controls = controls;
       this.courseName = track.course.name;
+      this.vehicleName = gearbox.car.spec.name;
       this.el.transmission.textContent = gearbox.automatic ? 'AUTO' : 'MANUAL';
       this.el.transmission.classList.toggle('auto', gearbox.automatic);
 
@@ -47,6 +48,7 @@
         ['W / S', 'gas / brake'],
         ['Space', 'handbrake (slides the rear at speed)'],
         ['M', 'switch mode'],
+        ['V', `vehicle: ${gearbox.car.spec.name}`],
         ['K', `course: ${track.course.name}`],
         ['P', 'self-driving on / off'],
         ['T', gearbox.automatic ? 'manual gearbox' : 'automatic gearbox'],
@@ -71,15 +73,15 @@
       this.el.lockNote.classList.toggle('hidden', locked);
     }
 
-    // The line above the dashboard: mode, gearbox, and with the automatic what it is
+    // The line above the dashboard: vehicle, course, mode, gearbox, and with the automatic what it is
     // doing and how to drive it.
     modeLine(gearbox, selfDriving) {
       const mouseSteering = this.controls.mode === ED.MOUSE_STEERING;
       if (selfDriving) {
-        return `SELF-DRIVING (P)  ·  ${this.courseName}  ·  ${gearbox.automatic ? 'AUTO ' : 'Manual '}${gearbox.label}` +
+        return `SELF-DRIVING (P)  ·  ${this.vehicleName}  ·  ${this.courseName}  ·  ${gearbox.automatic ? 'AUTO ' : 'Manual '}${gearbox.label}` +
           '  ·  Press P, steer, brake or gas to take over';
       }
-      const mode = `${this.courseName} (K)  ·  Mode ${this.controls.mode} (M)`;
+      const mode = `${this.vehicleName} (V)  ·  ${this.courseName} (K)  ·  Mode ${this.controls.mode} (M)`;
       if (!gearbox.automatic) {
         return `${mode}  ·  Manual (T)  ·  ${mouseSteering ? 'E / Q: gear up / down' : 'Shift + mouse: gear stick'}`;
       }

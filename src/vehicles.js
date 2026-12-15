@@ -23,7 +23,7 @@
       leans: true,
       camera: { distance: 5.5, height: 2.3, lookHeight: 0.9 },
       cockpit: [0, 1.45, -0.1],           // rider's eyes
-      mirrors: { rear: [0, 1.2, -1.0], side: [0.4, 1.25, 0.45] },
+      mirrors: { rear: [0, 1.2, -1.15], side: [0.4, 1.25, 0.45] },
     },
     car: {
       name: 'Car',
@@ -47,13 +47,13 @@
     suv: {
       name: 'Big SUV',
       mass: 2400,
-      peakTorque: 420,
+      peakTorque: 340,
       idleRpm: 700, redlineRpm: 6000,
       gears: { R: -3.2, 1: 3.5, 2: 2.1, 3: 1.45, 4: 1.08, 5: 0.83 },
       finalDrive: 4.4,
       wheelRadius: 0.38,
       traction: 0.85,
-      airDrag: 0.75,
+      airDrag: 0.9,
       brakeForce: 19000, handbrakeForce: 7000,
       grip: 0.9,                          // tall and heavy: it leans and lets go sooner
       wheelbase: 2.95, halfTrack: 0.95, halfWidth: 1.0,
@@ -85,7 +85,7 @@
     truck: {
       name: 'Truck',
       mass: 18000,
-      peakTorque: 1500,
+      peakTorque: 1300,
       idleRpm: 600, redlineRpm: 2300,
       gears: { R: -7.5, 1: 8.5, 2: 5.0, 3: 3.0, 4: 1.8, 5: 1.15 },  // very low 1st and 2nd for hills
       finalDrive: 4.6,

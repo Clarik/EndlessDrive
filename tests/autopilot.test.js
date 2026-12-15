@@ -2,54 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const ED = require('./load');
-
-const DT = 1 / 60;
-const SEED = 20261215;
-
-function treesNear(track, x, z) {
-  const trees = [];
-  for (let i = ED.cellOf(x) - 1; i <= ED.cellOf(x) + 1; i++) {
-    for (let j = ED.cellOf(z) - 1; j <= ED.cellOf(z) + 1; j++) trees.push(...ED.treesForCell(track, SEED, i, j));
-  }
-  return trees;
-}
-
-// Sets up a car on a course with self-driving on, and returns a step function.
-function selfDriving(courseId, { automatic = false, x, z = 0, heading } = {}) {
-  const track = ED.createTrack(SEED, courseId);
-  const car = new ED.Car();
-  car.ground = track;
-  const gearbox = new ED.Gearbox(car);
-  if (automatic) gearbox.toggleAutomatic();
-  const wheel = new ED.SteeringWheel();
-  const rescue = new ED.RoadRescue();
-  const pilot = new ED.Autopilot(gear => gearbox.choose(gear));
-  car.placeAt(x ?? track.roadX(z) - track.roadHalfWidth / 2, z, heading ?? Math.atan(track.roadSlope(z)));
-  pilot.setActive(true);
-  const stats = { crashes: 0, offRoad: 0, rescues: 0, worstOffset: 0, topKmh: 0 };
-
-  function putOnRoad() {
-    const spot = ED.roadSpotNear(track, car);
-    car.placeAt(spot.x, spot.z, spot.heading);
-    gearbox.putInNeutral();
-    pilot.reset();
-    stats.rescues++;
-  }
-
-  function step() {
-    const drive = pilot.drive(DT, car, track, gearbox);
-    wheel.angle = drive.wheelAngle;
-    const throttle = gearbox.update(DT, drive.throttle);
-    car.update(DT, { ...drive, throttle, shifting: drive.shifting || gearbox.shifting }, track.surfaceAt(car.x, car.z));
-    if (car.collideWithTrees(treesNear(track, car.x, car.z))) { stats.crashes++; pilot.noteCrash(); }
-    if (rescue.update(DT, track.distanceFromRoad(car.x, car.z)) || pilot.wantsRescue) putOnRoad();
-    const offset = Math.abs(track.distanceFromRoad(car.x, car.z));
-    stats.worstOffset = Math.max(stats.worstOffset, offset);
-    if (offset > track.roadHalfWidth) stats.offRoad++;
-    stats.topKmh = Math.max(stats.topKmh, car.speedKmh);
-  }
-  return { track, car, gearbox, pilot, stats, step };
-}
+const { selfDriving, DT, SEED } = require('./selfdriving');
 
 for (const courseId of ED.COURSE_ORDER) {
   for (const automatic of [false, true]) {
