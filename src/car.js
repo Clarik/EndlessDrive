@@ -61,6 +61,23 @@
     return throttle > 0 ? 'stall' : 'open';
   }
 
+  // Puts any vehicle body ({ spec, x, z, heading }) on the ground where it is and tilts it to
+  // match: y, pitch, roll and grade (rise per metre along the heading). `ground` is anything
+  // with heightAt(x, z), or null for flat ground. Traffic uses this too.
+  function settleOnGround(body, ground) {
+    const heightAt = (x, z) => (ground ? ground.heightAt(x, z) : 0);
+    const axle = body.spec.wheelbase / 2, halfTrack = body.spec.halfTrack;
+    const fx = Math.sin(body.heading), fz = Math.cos(body.heading);
+    const front = heightAt(body.x + fx * axle, body.z + fz * axle);
+    const back = heightAt(body.x - fx * axle, body.z - fz * axle);
+    const left = heightAt(body.x + fz * halfTrack, body.z - fx * halfTrack);
+    const right = heightAt(body.x - fz * halfTrack, body.z + fx * halfTrack);
+    body.y = heightAt(body.x, body.z);
+    body.grade = (front - back) / (2 * axle);
+    body.pitch = Math.atan(body.grade);
+    body.roll = Math.atan((left - right) / (2 * halfTrack));
+  }
+
   const moveTowardsZero = (v, amount) => (Math.abs(v) <= amount ? 0 : v - Math.sign(v) * amount);
 
   class Car {
@@ -97,18 +114,7 @@
     heightAt(x, z) { return this.ground ? this.ground.heightAt(x, z) : 0; }
 
     // Sits the car on the ground where it is now and tilts it to match the slope.
-    settle() {
-      const axle = this.spec.wheelbase / 2, halfTrack = this.spec.halfTrack;
-      const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
-      const front = this.heightAt(this.x + fx * axle, this.z + fz * axle);
-      const back = this.heightAt(this.x - fx * axle, this.z - fz * axle);
-      const left = this.heightAt(this.x + fz * halfTrack, this.z - fx * halfTrack);
-      const right = this.heightAt(this.x - fz * halfTrack, this.z + fx * halfTrack);
-      this.y = this.heightAt(this.x, this.z);
-      this.grade = (front - back) / (2 * axle);
-      this.pitch = Math.atan(this.grade);
-      this.roll = Math.atan((left - right) / (2 * halfTrack));
-    }
+    settle() { settleOnGround(this, this.ground); }
 
     get speedKmh() { return Math.abs(this.speed) * 3.6; }
 
@@ -299,5 +305,5 @@
 
   // The car's numbers, kept under their old names.
   const car = ED.VEHICLES.car;
-  Object.assign(ED, { Car, clutchState, engineTorque, IDLE_RPM: car.idleRpm, REDLINE_RPM: car.redlineRpm });
+  Object.assign(ED, { Car, settleOnGround, MAX_SLIP, clutchState, engineTorque, IDLE_RPM: car.idleRpm, REDLINE_RPM: car.redlineRpm });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

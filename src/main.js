@@ -7,6 +7,8 @@
   const SKY = 0x9cc3d8;
   const CRASH_MESSAGE_TIME = 2.5;   // seconds
   const FENCE_MESSAGE_TIME = 1.5;   // seconds
+  const BUMP_MESSAGE_TIME = 1.5;    // seconds
+  const BUMP_MESSAGE_SPEED = 2;     // m/s; softer bumps show no message
   const CAMERA_CLEARANCE = 1.2;     // the chase camera stays at least this far above the ground
   // How far behind and above the vehicle the chase camera sits comes from the vehicle.
 
@@ -42,6 +44,20 @@
   const ocean = new ED.Ocean(scene, SEED);      // the sea and its fish, on the ocean road only
   ocean.setTrack(track);
   const mirrors = new ED.Mirrors(renderer);
+  // Two-way traffic, on the mountain road and the normal road only. Each vehicle gets its
+  // own model, in its own paint, while it is on the road.
+  const traffic = new ED.Traffic(SEED);
+  traffic.view = {
+    add(vehicle) {
+      vehicle.model = ED.createVehicleModel(vehicle.spec, { paint: vehicle.paint });
+      scene.add(vehicle.model);
+    },
+    remove(vehicle) {
+      scene.remove(vehicle.model);
+      ED.disposeVehicleModel(vehicle.model);
+    },
+  };
+  traffic.setTrack(track);
   const car = new ED.Car(ED.VEHICLES[ED.DEFAULT_VEHICLE]);
   let carModel = ED.createVehicleModel(car.spec);
   scene.add(carModel);
@@ -72,6 +88,7 @@
   function putCarOnRoad() {
     const spot = ED.roadSpotNear(track, car);
     car.placeAt(spot.x, spot.z, spot.heading);
+    traffic.clearNear(spot.x, spot.z, 25);     // land clear of the traffic
     shifter.reset();
     gearbox.putInNeutral();
     wheel.release();
@@ -97,6 +114,7 @@
     track = ED.createTrack(SEED, order[(order.indexOf(track.courseId) + 1) % order.length]);
     world.setTrack(track);
     ocean.setTrack(track);
+    traffic.setTrack(track);
     car.ground = track;
     applyCourseLight();
     putCarOnRoad();
@@ -164,7 +182,7 @@
     camera.lookAt(cameraTarget);
   }
 
-  function messageFor(surface, sinceCrash, sinceFenceHit) {
+  function messageFor(surface, sinceCrash, sinceFenceHit, sinceBump, bumpedInto) {
     if (rescue.secondsLeft !== null) {
       return `Too far from the road! Turn back or you'll be put back on it in ${Math.ceil(rescue.secondsLeft)} s`;
     }
@@ -175,7 +193,8 @@
         : 'Engine stalled. Hold Shift and flick the stick to 1st (or R), then release Shift';
     }
     if (sinceCrash < CRASH_MESSAGE_TIME) return 'Crashed into a tree! Back out in R or steer away in 1st';
-    if (sinceFenceHit < FENCE_MESSAGE_TIME) return 'The fence keeps you off the beach';
+    if (sinceFenceHit < FENCE_MESSAGE_TIME) return track.coast ? 'The fence keeps you off the beach' : 'The guardrail keeps you on the road';
+    if (sinceBump < BUMP_MESSAGE_TIME) return `You bumped into a ${bumpedInto}`;
     if (surface === 'grass') return 'Off road';
     return '';
   }
@@ -183,6 +202,7 @@
   let distance = 0;
   let sinceCrash = Infinity;
   let sinceFenceHit = Infinity;
+  let sinceBump = Infinity, bumpedInto = '';
   let lastTime = performance.now();
 
   function frame(now) {
@@ -191,7 +211,7 @@
 
     let pedals;
     if (autopilot.active) {
-      pedals = autopilot.drive(dt, car, track, gearbox);
+      pedals = autopilot.drive(dt, car, track, gearbox, traffic);
       wheel.angle = pedals.wheelAngle;          // the on-screen wheel shows its steering
       if (autopilot.wantsRescue) putCarOnRoad();
     } else {
@@ -209,6 +229,12 @@
       shifting: shifter.held || pedals.shifting || gearbox.shifting,
     }, surface);
     world.update(car.x, car.z);
+    // Traffic moves and bumps before the trees and fence, so they get the last word.
+    for (const hit of traffic.update(dt, car, (x, z) => world.treesNear(x, z))) {
+      if (hit.closing < BUMP_MESSAGE_SPEED) continue;
+      sinceBump = 0;
+      bumpedInto = hit.vehicle.spec.name.toLowerCase();
+    }
     if (car.collideWithTrees(world.treesNear(car.x, car.z))) {
       sinceCrash = 0;
       autopilot.noteCrash();
@@ -219,12 +245,14 @@
     }
     sinceCrash += dt;
     sinceFenceHit += dt;
+    sinceBump += dt;
     distance += car.speedKmh / 3.6 * dt;
 
     if (rescue.update(dt, track.distanceFromRoad(car.x, car.z))) putCarOnRoad();
 
     ocean.update(dt, car);
     carModel.userData.sync(car);
+    for (const vehicle of traffic.vehicles) vehicle.model.userData.sync(vehicle);
     placeCamera(dt);
 
     mirrors.renderViews(scene, car);
@@ -232,7 +260,7 @@
     renderer.render(scene, camera);
     mirrors.drawOverlay();
 
-    hud.update({ car, gearbox, wheel, shifter, distance, handbrake: pedals.handbrake, selfDriving: autopilot.active, message: messageFor(surface, sinceCrash, sinceFenceHit) });
+    hud.update({ car, gearbox, wheel, shifter, distance, handbrake: pedals.handbrake, selfDriving: autopilot.active, message: messageFor(surface, sinceCrash, sinceFenceHit, sinceBump, bumpedInto) });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

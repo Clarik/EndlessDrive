@@ -101,12 +101,17 @@
     return wheels;
   }
 
-  function createVehicleModel(spec = ED.VEHICLES.car) {
+  // The main paint of each model, which traffic repaints in other colours.
+  const MAIN_PAINT = { car: 'red', suv: 'silver', bus: 'yellow', truck: 'blue', bike: 'red' };
+
+  // options.paint: a colour for the body (traffic comes in many colours).
+  function createVehicleModel(spec = ED.VEHICLES.car, options = {}) {
     const THREE = globalThis.THREE;
     const vehicle = new THREE.Group();
     const lean = new THREE.Group();               // the motorbike leans; the others never do
     vehicle.add(lean);
     const m = materials();
+    if (options.paint !== undefined) m[MAIN_PAINT[spec.id]].color.set(options.paint);
     BODIES[spec.id](lean, m);
 
     const r = spec.wheelRadius;
@@ -141,6 +146,18 @@
     return vehicle;
   }
 
+  // Frees a model's geometry and paint once it is no longer drawn.
+  function disposeVehicleModel(model) {
+    const materials = new Set();
+    model.traverse(obj => {
+      if (!obj.isMesh) return;
+      obj.geometry.dispose();
+      materials.add(obj.material);
+    });
+    for (const material of materials) material.dispose();
+  }
+
   ED.createVehicleModel = createVehicleModel;
+  ED.disposeVehicleModel = disposeVehicleModel;
   ED.createCarModel = () => createVehicleModel(ED.VEHICLES.car);
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

@@ -91,7 +91,7 @@
       // guardrail, and how high the rock face is on the other side and how deep the drop.
       mountainside: { dropSide: 1, fenceGap: 1.2, cliffHeight: 14, cliffWidth: 9, dropDepth: 35, dropWidth: 45 },
       peaks: true,                                              // snowy peaks far away
-      traffic: { speed: 55 },                                   // km/h for a car; see traffic.js
+      traffic: { speed: 55, perLane: 3 },                       // km/h for a car, vehicles each way; see traffic.js
     },
     country: {
       name: 'Normal road',
@@ -103,7 +103,7 @@
       hills: [{ amp: 2.5, size: 150 }, { amp: 0.6, size: 45 }], // nearly flat farmland
       fields: true, housesPerCell: 2,
       streetLights: { side: -1, gap: 45, offset: 1.3 },        // on the right, past the edge of the road
-      traffic: { speed: 80 },
+      traffic: { speed: 80, perLane: 4 },
     },
   };
   const COURSE_ORDER = ['straight', 'semi', 'forest', 'ocean', 'mountain', 'country'];
