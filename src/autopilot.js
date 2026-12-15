@@ -4,6 +4,8 @@
 // the gears through the same controls the player uses, so the dashboard shows what it does.
 // If it hits a tree or gets stuck it backs out and tries again; if that keeps failing it
 // asks to be put back on the road.
+// With traffic about it keeps a safe gap behind whatever is ahead in its lane and slows
+// down or stops behind it; it never overtakes, and never swerves into the oncoming lane.
 (function (ED) {
   'use strict';
 
@@ -25,6 +27,10 @@
   const BACK_OUT_TIME = 2;          // seconds of reversing
   const GIVE_UP_AFTER = 4;          // backing-outs within GIVE_UP_WINDOW before asking for the rescue
   const GIVE_UP_WINDOW = 30;        // seconds
+  const FOLLOW_MIN_GAP = 8;         // metres between bumpers when stopped behind traffic ...
+  const FOLLOW_TIME_GAP = 1.8;      // ... plus this many seconds of travel when moving
+  const FOLLOW_GAIN = 0.5;          // m/s of speed per metre the gap is off
+  const TOO_CLOSE = 4;              // metres: closer than this, it stops
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -48,6 +54,7 @@
       this.crashed = false;
       this.wantsRescue = false;
       this.dodge = null;                // { untilZ }: aiming at the other lane for a while, round a tree
+      this.leader = null;               // what it is following in its lane, if anything
     }
 
     setActive(on) {
@@ -67,8 +74,7 @@
       const z = car.z + dir * distance / Math.sqrt(1 + s * s);
       if (this.dodge && dir * (car.z - this.dodge.untilZ) > 0) this.dodge = null;
       const side = this.dodge ? 1 : -1;
-      // Lane middle, or nearer the road's middle when the vehicle is too wide for that.
-      const offset = Math.min(track.roadHalfWidth / 2, track.roadHalfWidth - car.spec.halfWidth - LANE_EDGE_ROOM);
+      const offset = this.laneOffset(track, car);
       return { x: track.roadX(z) + side * dir * offset, z };
     }
 
@@ -97,7 +103,26 @@
       if (Math.abs(track.distanceFromRoad(car.x, car.z)) > track.roadHalfWidth + 0.5) {
         target = Math.min(target, OFF_ROAD_SPEED / 3.6);
       }
+      // Traffic ahead in its lane: keep a gap that grows with speed.
+      this.leader = null;
+      if (this.traffic && this.traffic.active) {
+        const side = this.dodge ? 1 : -1;
+        const laneD = side * this.direction * this.laneOffset(track, car);
+        const leader = this.traffic.leaderAhead(car.x, car.z, this.direction, laneD, ED.vehicleHalfLength(car.spec));
+        if (leader) {
+          const wanted = FOLLOW_MIN_GAP + FOLLOW_TIME_GAP * v;
+          target = Math.min(target, Math.max(0, leader.speed + (leader.gap - wanted) * FOLLOW_GAIN));
+          if (leader.gap < TOO_CLOSE) target = 0;
+          this.leader = leader;
+        }
+      }
       return target;
+    }
+
+    // How far its lane's middle is from the road's centre line: the lane middle, or nearer
+    // the road's middle when the vehicle is too wide for that.
+    laneOffset(track, car) {
+      return Math.min(track.roadHalfWidth / 2, track.roadHalfWidth - car.spec.halfWidth - LANE_EDGE_ROOM);
     }
 
     // The wheel angle (degrees) that steers the car towards a point.
@@ -139,7 +164,9 @@
     }
 
     // Called every frame. Returns { throttle, brake, handbrake, wheelAngle, shifting }.
-    drive(dt, car, track, gearbox) {
+    // `traffic` (optional) is the other vehicles on the road.
+    drive(dt, car, track, gearbox, traffic = null) {
+      this.traffic = traffic;
       this.time += dt;
       this.shiftWait = Math.max(0, this.shiftWait - dt);
       if (this.direction === null) {
@@ -157,6 +184,7 @@
       const gap = target - car.speed;
       let throttle = 0, brake = 0;
       if (car.speed < -0.5) brake = 1;                               // still rolling back: stop first
+      else if (target < 0.3 && car.speed < 0.5) brake = 0.5;          // waiting behind traffic: hold still
       else if (gap > -0.5) throttle = clamp(0.25 + 0.4 * gap, 0, 1);
       else brake = clamp(-(gap + 0.5) * 0.3, 0, 1);
 
@@ -173,7 +201,9 @@
     // Backs out, then tries the other lane for a while so it does not hit the same thing.
     startBackOut(car) {
       this.state = 'back';
-      this.dodge = this.dodge ? null : { untilZ: car.z + this.direction * 40 };
+      // Round a tree in the other lane, but never into oncoming traffic.
+      const traffic = this.traffic && this.traffic.active;
+      this.dodge = this.dodge || traffic ? null : { untilZ: car.z + this.direction * 40 };
       this.backFor = 0;
       this.stuckFor = 0;
       this.backOuts = this.backOuts.filter(t => this.time - t < GIVE_UP_WINDOW).concat(this.time);
