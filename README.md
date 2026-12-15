@@ -19,20 +19,21 @@ There are two control modes. **M** switches between them.
 
 | | Mode 1: mouse steering | Mode 2: keyboard steering |
 | --- | --- | --- |
-| Steer | Hold the left mouse button and drag left or right. Let go and the wheel slowly returns to centre. | Hold **A** or **D** (or **Left** / **Right**). Let go and the wheel eases back to centre. |
-| Change gear | **E** one gear up, **Q** one gear down (R, N, 1 to 5) | Hold **Shift**, flick the mouse a little towards the gear, release **Shift**. The stick goes back to the middle after every change. |
+| Steer | Hold the left mouse button and drag left or right. Let go and the wheel slowly returns to centre. | Hold **A** or **D** (or **Left** / **Right**). Let go and the wheel eases back to centre. At speed the keys turn the wheel less and more slowly (18% of lock at 150 km/h). |
+| Change gear | **E** one gear up, **Q** one gear down (R, N, 1 to 5) | Hold **Shift**, move the mouse through the H gate, release **Shift**. The stick stays in its gear, so a tap of Shift changes nothing. |
 
 In both modes:
 
 | Action | How |
 | --- | --- |
 | Gas / brake | **W** or **Up** / **S** or **Down** |
-| Handbrake | **Space** |
+| Handbrake | **Space** locks the rear wheels: at speed, steer with it held and the rear slides round; when stopped it holds the car |
 | Gearbox | **T** switches between manual (the default) and automatic |
+| Course | **K** cycles Straight, Semi straight (the default) and Lost in the forest |
 | Camera | **C** switches between the chase view and the driver's seat |
 | Controls hint | **H** or the button on screen shows or hides it |
 
-Gear stick layout (each gear is a short flick from the middle):
+Gear stick layout (one gate unit is about 30 pixels of mouse movement):
 
 ```
 1   3   5
@@ -65,6 +66,10 @@ The numbers are named constants at the top of `src/gearbox.js`.
   shift to 1st (or R) to restart it, then steer or back out and head for the road.
   The automatic restarts in 1st by itself.
 - Grass is slow and slippery, dirt is in between, and the road has the most grip.
+  Steer harder than the grip allows and the front tyres slide and scrub off speed.
+- Courses: **Straight** has long straights and a wider road; **Semi straight** winds;
+  **Lost in the forest** is a narrow lane with tight S-bends, trees close to the edge,
+  and dark, misty light. Switching course puts you stopped on the new road.
 - Go more than 150 m from the road and a 10 second countdown starts. Get back in time,
   or you are put back in the middle of the road, stopped and in neutral.
 - The rear-view and side mirrors are small live views behind the car.
@@ -76,10 +81,10 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 
 | File | What it does |
 | --- | --- |
-| `src/track.js` | Where the road, path and dirt tracks are, and what surface is under a point |
+| `src/track.js` | The three courses, where the road, path and dirt tracks are, and what surface is under a point |
 | `src/forest.js` | Which trees grow in each 50 m square of the world |
 | `src/steering.js` | The steering wheel: mouse drag or A/D to turn, slow return to centre |
-| `src/shifter.js` | The H-pattern gear stick, which springs back to the middle |
+| `src/shifter.js` | The H-pattern gear stick |
 | `src/gearbox.js` | Manual and automatic gearboxes, and E/Q gear steps |
 | `src/car.js` | Engine, gears, automatic clutch, brakes, steering and tree crashes |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
