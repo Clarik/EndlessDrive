@@ -1,0 +1,9 @@
+// Loads the game's plain browser scripts into Node so their logic can be tested.
+const fs = require('fs');
+const path = require('path');
+const files = ['random', 'track', 'forest', 'steering', 'shifter', 'car', 'rescue', 'world', 'carModel', 'mirrors'];
+for (const f of files) {
+  const file = path.join(__dirname, '..', 'src', f + '.js');
+  if (fs.existsSync(file)) require(file);
+}
+module.exports = globalThis.EndlessDrive;
