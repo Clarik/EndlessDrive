@@ -30,7 +30,7 @@ In both modes:
 | Handbrake | **Space** locks the rear wheels: at speed, steer with it held and the rear slides round; when stopped it holds the car |
 | Gearbox | **T** switches between manual (the default) and automatic |
 | Vehicle | **V** cycles Car (the default), Big SUV, Bus, Truck and Motorbike |
-| Course | **K** cycles Straight, Semi straight (the default), Lost in the forest and Ocean road |
+| Course | **K** cycles Straight, Semi straight (the default), Lost in the forest, Ocean road, Mountain road and Normal road |
 | Self-driving | **P** turns it on and off; any steering, pedal or gear input also takes control back |
 | Camera | **C** switches between the chase view and the driver's seat |
 | Controls hint | **H** or the button on screen shows or hides it |
@@ -89,18 +89,36 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
   Steer harder than the grip allows and the front tyres slide and scrub off speed.
 - Courses: **Straight** has long straights and a wider road; **Semi straight** winds;
   **Lost in the forest** is a narrow lane with tight S-bends, trees close to the edge,
-  and dark, misty light; **Ocean road** follows a coast. Switching course puts you
-  stopped on the new road.
+  and dark, misty light; **Ocean road** follows a coast; **Mountain road** climbs a
+  mountainside; **Normal road** runs through fields and villages. The last two have
+  two-way traffic. Switching course puts you stopped on the new road.
 - Ocean road: the sea is on your left. A metal fence runs just past the edge of the road
   on that side, and nothing gets through it, at any speed or angle: hit it straight on
   and you stop, hit it at a slant and you scrape along it. Past the fence the land drops
   to a beach or a cliff and into the water, where schools of fish swim under the waves
   and now and then one jumps out ahead of you. On the right the land is open, with low
   hills, a few trees and rocks (rocks stop you like trees), and you can roam it freely.
+- Mountain road: a rock face rises on your right and the land drops away on your left,
+  behind a guardrail that nothing gets through. The road is as steep as the hills allow
+  (10%), with tight bends, pine trees and snowy peaks far away.
+- Normal road: flat to gently rolling countryside with coloured fields, houses, trees
+  and street lights on the right side of the road (poles stop you like trees). Wider,
+  faster bends.
+- Traffic (Mountain road and Normal road only): one lane each way with a dashed centre
+  line. Cars, big SUVs, buses, trucks and motorbikes drive in both lanes, keep to their
+  own lane, slow down for bends and for a slower vehicle ahead, and never overtake.
+  At most 12 are near you at a time; they appear far ahead or behind and disappear far
+  away. Hit one and it is pushed: the heavier it is, the less it moves (a truck barely
+  moves, a motorbike is knocked aside), and you lose speed too. After a short pause the
+  pushed vehicle turns back into its lane and drives on. A vehicle that cannot get back
+  (for example stuck against the guardrail) is removed after a while. Traffic can bump
+  into other traffic the same way.
 - Self-driving: the car keeps to the right-hand lane, slows down in time for bends and
   hill tops, and changes gear itself (manual or automatic). The wheel and gear stick on
   the dashboard move to show what it does. If it hits a tree or gets stuck it backs out
   and tries the other lane; if that keeps failing it is put back on the road.
+  With traffic it stays in its own lane, slows down behind a slower vehicle and keeps
+  a safe gap, stops behind a stopped one, and never overtakes.
 - Gear stick detent: once the stick is in a gear, small mouse moves with Shift held are
   ignored. It only comes out when pulled more than half way to the neutral line.
 - Hills: the land rises and falls, and the road climbs and drops with it, but never
@@ -121,8 +139,8 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | File | What it does |
 | --- | --- |
 | `src/terrain.js` | Smooth noise for the hills |
-| `src/track.js` | The four courses, where the road, path and dirt tracks are, the ground height, and what surface is under a point |
-| `src/forest.js` | Which trees (and rocks) grow in each 50 m square of the world |
+| `src/track.js` | The six courses, where the road, path and dirt tracks are, the ground height, and what surface is under a point |
+| `src/forest.js` | Which trees, rocks, houses and street lights are in each 50 m square of the world |
 | `src/steering.js` | The steering wheel: mouse drag or A/D to turn, slow return to centre |
 | `src/shifter.js` | The H-pattern gear stick |
 | `src/gearbox.js` | Manual and automatic gearboxes, and E/Q gear steps |
@@ -130,9 +148,10 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | `src/vehicles.js` | The numbers that make each vehicle: weight, engine, gears, size, grip, camera and mirrors |
 | `src/car.js` | Engine, gears, automatic clutch, brakes, steering, tree crashes and the sea fence, for any vehicle |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
-| `src/world.js` | Builds and removes the hilly ground, road, forest, rocks and sea fence around the car |
+| `src/traffic.js` | Two-way traffic: lanes, following, bumps with weight, getting back into the lane |
+| `src/world.js` | Builds and removes the hilly ground, fields, road, forest, rocks, houses, street lights, guardrails and far mountain peaks around the car |
 | `src/ocean.js` | The sea on the Ocean road: waves and fish |
-| `src/carModel.js` | The 3D model of each vehicle |
+| `src/carModel.js` | The 3D model of each vehicle, in any paint colour for traffic |
 | `src/mirrors.js` | Rear-view and side mirrors |
 | `src/input.js` | The two control modes, keyboard and mouse, and the pointer lock |
 | `src/hud.js`, `src/main.js` | Dashboard and the frame loop |
@@ -142,7 +161,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 
 ## Tests
 
-The game logic (road, hills, forest, steering, gear stick, gearboxes, control modes, vehicle physics, the sea fence and fish, self-driving with every vehicle, rescue) has tests
+The game logic (road, hills, forest, steering, gear stick, gearboxes, control modes, vehicle physics, the sea fence and fish, the mountain and normal roads, traffic and bumps, self-driving with every vehicle and among traffic, rescue) has tests
 that run in Node.js 20 or newer:
 
 ```
