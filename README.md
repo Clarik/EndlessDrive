@@ -2,7 +2,7 @@
 
 An endless drive through a forest, in your browser. There is a winding road with a
 dirt path beside it and dirt tracks linking the two, and the forest goes on in every
-direction. Steering and gear changes are done with the mouse.
+direction. Steer with the mouse or the keyboard, and change gear yourself or let the automatic do it.
 
 ## Run it
 
@@ -11,16 +11,28 @@ server, and it works offline (three.js is included in `vendor/`).
 
 ## Controls
 
+Click the game first: the mouse pointer is locked to it and hidden, so it never runs
+into the edge of the screen. **Esc** frees the mouse. If the browser refuses the lock,
+the normal pointer still works.
+
+There are two control modes. **M** switches between them.
+
+| | Mode 1: mouse steering | Mode 2: keyboard steering |
+| --- | --- | --- |
+| Steer | Hold the left mouse button and drag left or right. Let go and the wheel slowly returns to centre. | Hold **A** or **D** (or **Left** / **Right**). Let go and the wheel eases back to centre. |
+| Change gear | **E** one gear up, **Q** one gear down (R, N, 1 to 5) | Hold **Shift**, flick the mouse a little towards the gear, release **Shift**. The stick goes back to the middle after every change. |
+
+In both modes:
+
 | Action | How |
 | --- | --- |
-| Steer | Hold the left mouse button and drag left or right. Let go and the wheel slowly returns to centre. |
-| Change gear | Hold **Shift**, move the mouse to push the stick through the H gate, then release **Shift** to engage that gear. |
 | Gas / brake | **W** or **Up** / **S** or **Down** |
 | Handbrake | **Space** |
+| Gearbox | **T** switches between manual (the default) and automatic |
 | Camera | **C** switches between the chase view and the driver's seat |
 | Controls hint | **H** or the button on screen shows or hides it |
 
-Gear stick layout:
+Gear stick layout (each gear is a short flick from the middle):
 
 ```
 1   3   5
@@ -30,12 +42,28 @@ Gear stick layout:
 2   4   R
 ```
 
+### Manual or automatic
+
+With the automatic you only choose **D**, **N** or **R**: **E** / **Q** in mode 1, or
+the stick in mode 2, where any forward gear means D. It then picks 1st to 5th itself,
+but it is lazy on purpose so that shifting yourself pays off. It shifts up early (70% of
+the redline), pauses 0.6 s on every shift, waits before kicking down when you floor it,
+and holds the engine back in 5th. On a straight road that comes to:
+
+| | 0 to 100 km/h | Top speed |
+| --- | --- | --- |
+| Manual, shifting near the redline | about 7.5 s | about 207 km/h |
+| Automatic | about 10 s | about 185 km/h |
+
+The numbers are named constants at the top of `src/gearbox.js`.
+
 ## How it plays
 
-- The clutch is automatic, but the car only pulls away from a stop in **1st** or **R**.
+- The clutch is automatic, but with the manual gearbox the car only pulls away from a stop in **1st** or **R**.
   Asking for power in a higher gear at too low a speed stalls the engine.
 - Drive into a tree and the car stops dead. In 2nd to 5th the engine stalls too:
   shift to 1st (or R) to restart it, then steer or back out and head for the road.
+  The automatic restarts in 1st by itself.
 - Grass is slow and slippery, dirt is in between, and the road has the most grip.
 - Go more than 150 m from the road and a 10 second countdown starts. Get back in time,
   or you are put back in the middle of the road, stopped and in neutral.
@@ -50,21 +78,23 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | --- | --- |
 | `src/track.js` | Where the road, path and dirt tracks are, and what surface is under a point |
 | `src/forest.js` | Which trees grow in each 50 m square of the world |
-| `src/steering.js` | The steering wheel: drag to turn, slow return to centre |
-| `src/shifter.js` | The H-pattern gear stick |
+| `src/steering.js` | The steering wheel: mouse drag or A/D to turn, slow return to centre |
+| `src/shifter.js` | The H-pattern gear stick, which springs back to the middle |
+| `src/gearbox.js` | Manual and automatic gearboxes, and E/Q gear steps |
 | `src/car.js` | Engine, gears, automatic clutch, brakes, steering and tree crashes |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
 | `src/world.js` | Builds and removes road and forest meshes around the car |
 | `src/carModel.js` | The car's 3D model |
 | `src/mirrors.js` | Rear-view and side mirrors |
-| `src/hud.js`, `src/input.js`, `src/main.js` | Dashboard, keyboard and mouse, and the frame loop |
+| `src/input.js` | The two control modes, keyboard and mouse, and the pointer lock |
+| `src/hud.js`, `src/main.js` | Dashboard and the frame loop |
 
 `vendor/three/three.js` is three.js r187 turned into a single plain script by
 `tools/to-classic.js`, so the page works from disk without a server.
 
 ## Tests
 
-The game logic (road, forest, steering, gear stick, car physics, rescue) has tests
+The game logic (road, forest, steering, gear stick, gearboxes, control modes, car physics, rescue) has tests
 that run in Node.js 20 or newer:
 
 ```
