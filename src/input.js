@@ -6,7 +6,8 @@
 //                            move the mouse through the H gate, release Shift to engage.
 //
 // In both modes: W / Up gas, S / Down brake, Space handbrake, C camera, H controls hint,
-// T manual or automatic gearbox, K next kind of course.
+// T manual or automatic gearbox, K next kind of course, P self-driving on or off.
+// While the car drives itself, any steering, pedal or gear input hands control back.
 // Clicking the game locks and hides the mouse pointer (Esc frees it), so the mouse can
 // keep moving without ever reaching the edge of the screen. If the browser refuses the
 // lock, the normal pointer is used instead.
@@ -26,10 +27,10 @@
   // The controls themselves, without any browser events, so they can be tested.
   class Controls {
     constructor({ wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission,
-      onModeChange, onNextCourse }) {
+      onModeChange, onNextCourse, onToggleAutopilot, onPlayerInput }) {
       Object.assign(this, {
         wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission, onModeChange,
-        onNextCourse,
+        onNextCourse, onToggleAutopilot, onPlayerInput,
       });
       this.mode = MOUSE_STEERING;
       this.keys = new Set();
@@ -44,7 +45,18 @@
       if (this.onModeChange) this.onModeChange(mode);
     }
 
+    // True for keys that steer, work a pedal or change gear in the current mode.
+    isDrivingKey(code) {
+      const keySteering = this.mode === KEY_STEERING;
+      if (isShift(code)) return keySteering;
+      if (['KeyW', 'KeyS', 'ArrowUp', 'ArrowDown', 'Space'].includes(code)) return true;
+      if (['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(code)) return keySteering;
+      if (['KeyE', 'KeyQ'].includes(code)) return !keySteering;
+      return false;
+    }
+
     keyDown(code, repeat = false) {
+      if (!repeat && this.isDrivingKey(code) && this.onPlayerInput) this.onPlayerInput();
       if (isShift(code)) {
         if (this.mode === KEY_STEERING && !this.shifter.held) this.shifter.grab();
         return;
@@ -56,6 +68,7 @@
       if (code === 'KeyH') this.onToggleHelp();
       if (code === 'KeyT') this.onToggleTransmission();
       if (code === 'KeyK' && this.onNextCourse) this.onNextCourse();
+      if (code === 'KeyP' && this.onToggleAutopilot) this.onToggleAutopilot();
       if (this.mode === MOUSE_STEERING && code === 'KeyE') this.onGearStep(1);
       if (this.mode === MOUSE_STEERING && code === 'KeyQ') this.onGearStep(-1);
     }
@@ -68,7 +81,11 @@
       this.keys.delete(code);
     }
 
-    buttonDown() { if (this.mode === MOUSE_STEERING) this.wheel.grab(); }
+    buttonDown() {
+      if (this.mode !== MOUSE_STEERING) return;
+      if (this.onPlayerInput) this.onPlayerInput();
+      this.wheel.grab();
+    }
     buttonUp() { if (this.mode === MOUSE_STEERING) this.wheel.release(); }
 
     // dx, dy: mouse movement in pixels since the last event.

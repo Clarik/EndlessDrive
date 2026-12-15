@@ -48,6 +48,7 @@
         ['Space', 'handbrake (slides the rear at speed)'],
         ['M', 'switch mode'],
         ['K', `course: ${track.course.name}`],
+        ['P', 'self-driving on / off'],
         ['T', gearbox.automatic ? 'manual gearbox' : 'automatic gearbox'],
         ['C', 'camera'],
         ['H', 'hide this'],
@@ -72,8 +73,12 @@
 
     // The line above the dashboard: mode, gearbox, and with the automatic what it is
     // doing and how to drive it.
-    modeLine(gearbox) {
+    modeLine(gearbox, selfDriving) {
       const mouseSteering = this.controls.mode === ED.MOUSE_STEERING;
+      if (selfDriving) {
+        return `SELF-DRIVING (P)  ·  ${this.courseName}  ·  ${gearbox.automatic ? 'AUTO ' : 'Manual '}${gearbox.label}` +
+          '  ·  Press P, steer, brake or gas to take over';
+      }
       const mode = `${this.courseName} (K)  ·  Mode ${this.controls.mode} (M)`;
       if (!gearbox.automatic) {
         return `${mode}  ·  Manual (T)  ·  ${mouseSteering ? 'E / Q: gear up / down' : 'Shift + mouse: gear stick'}`;
@@ -82,10 +87,11 @@
       return `${mode}  ·  AUTO ${gearbox.label} (T)  ·  ${how}`;
     }
 
-    update({ car, gearbox, wheel, shifter, distance, handbrake, message }) {
+    update({ car, gearbox, wheel, shifter, distance, handbrake, message, selfDriving = false }) {
       const e = this.el;
-      const line = this.modeLine(gearbox);
+      const line = this.modeLine(gearbox, selfDriving);
       if (e.mode.textContent !== line) e.mode.textContent = line;
+      e.mode.classList.toggle('self-driving', selfDriving);
       e.speed.textContent = Math.round(car.speedKmh);
       e.gear.textContent = gearbox.label;
       e.gear.classList.toggle('stalled', car.stalled);

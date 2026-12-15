@@ -30,6 +30,7 @@ In both modes:
 | Handbrake | **Space** locks the rear wheels: at speed, steer with it held and the rear slides round; when stopped it holds the car |
 | Gearbox | **T** switches between manual (the default) and automatic |
 | Course | **K** cycles Straight, Semi straight (the default) and Lost in the forest |
+| Self-driving | **P** turns it on and off; any steering, pedal or gear input also takes control back |
 | Camera | **C** switches between the chase view and the driver's seat |
 | Controls hint | **H** or the button on screen shows or hides it |
 
@@ -70,6 +71,12 @@ The numbers are named constants at the top of `src/gearbox.js`.
 - Courses: **Straight** has long straights and a wider road; **Semi straight** winds;
   **Lost in the forest** is a narrow lane with tight S-bends, trees close to the edge,
   and dark, misty light. Switching course puts you stopped on the new road.
+- Self-driving: the car keeps to the right-hand lane, slows down in time for bends and
+  hill tops, and changes gear itself (manual or automatic). The wheel and gear stick on
+  the dashboard move to show what it does. If it hits a tree or gets stuck it backs out
+  and tries the other lane; if that keeps failing it is put back on the road.
+- Gear stick detent: once the stick is in a gear, small mouse moves with Shift held are
+  ignored. It only comes out when pulled more than half way to the neutral line.
 - Hills: the land rises and falls, and the road climbs and drops with it, but never
   more than 10 m per 100 m (Straight 4%, Semi straight 9%, Lost in the forest 10% with
   short dips). The road is level from side to side; the hills grow back beside it, and
@@ -93,6 +100,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | `src/steering.js` | The steering wheel: mouse drag or A/D to turn, slow return to centre |
 | `src/shifter.js` | The H-pattern gear stick |
 | `src/gearbox.js` | Manual and automatic gearboxes, and E/Q gear steps |
+| `src/autopilot.js` | Self-driving: steering, speed for the road ahead, gears, backing out |
 | `src/car.js` | Engine, gears, automatic clutch, brakes, steering and tree crashes |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
 | `src/world.js` | Builds and removes the hilly ground, road and forest meshes around the car |

@@ -57,6 +57,9 @@
   // Keeps the on-screen gear stick in the slot of the gear in use.
   const syncStick = () => shifter.placeAt(gearbox.stickGear);
 
+  // Self-driving changes gear the same way the stick does, so the stick follows it.
+  const autopilot = new ED.Autopilot(gear => { gearbox.choose(gear); syncStick(); });
+
   // Puts the car stopped and in neutral on the road near where it is.
   function putCarOnRoad() {
     const spot = ED.roadSpotNear(track, car);
@@ -66,6 +69,7 @@
     wheel.release();
     wheel.angle = 0;
     rescue.secondsLeft = null;
+    if (autopilot.active) autopilot.reset();
     camera.position.set(spot.x - Math.sin(spot.heading) * 8, car.y + CHASE_HEIGHT, spot.z - Math.cos(spot.heading) * 8);
   }
 
@@ -80,6 +84,16 @@
     hud.showControls(controls, gearbox, track);
   }
 
+  // P turns self-driving on and off; any steering, pedal or gear input turns it off.
+  function setSelfDriving(on) {
+    if (autopilot.active === on) return;
+    autopilot.setActive(on);
+    wheel.release();
+    shifter.cancel();
+    syncStick();
+    hud.showControls(controls, gearbox, track);
+  }
+
   let cockpitView = false;
   const controls = ED.setupInput({
     wheel, shifter,
@@ -90,6 +104,8 @@
     onToggleTransmission: () => { gearbox.toggleAutomatic(); syncStick(); hud.showControls(controls, gearbox, track); },
     onModeChange: () => { syncStick(); hud.showControls(controls, gearbox, track); },
     onNextCourse: nextCourse,
+    onToggleAutopilot: () => setSelfDriving(!autopilot.active),
+    onPlayerInput: () => setSelfDriving(false),
     onToggleView: () => { cockpitView = !cockpitView; },
     onToggleHelp: () => hud.toggleHelp(),
   });
@@ -130,6 +146,7 @@
     if (rescue.secondsLeft !== null) {
       return `Too far from the road! Turn back or you'll be put back on it in ${Math.ceil(rescue.secondsLeft)} s`;
     }
+    if (autopilot.active) return autopilot.state === 'back' ? 'Self-driving: backing out' : '';
     if (car.stalled) {
       return controls.mode === ED.MOUSE_STEERING
         ? 'Engine stalled. Press Q until you are in 1st (or N or R)'
@@ -148,19 +165,30 @@
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
-    controls.update(dt, car.speedKmh);
-    wheel.update(dt);
+    let pedals;
+    if (autopilot.active) {
+      pedals = autopilot.drive(dt, car, track, gearbox);
+      wheel.angle = pedals.wheelAngle;          // the on-screen wheel shows its steering
+      if (autopilot.wantsRescue) putCarOnRoad();
+    } else {
+      controls.update(dt, car.speedKmh);
+      wheel.update(dt);
+      pedals = { throttle: controls.throttle, brake: controls.brake, handbrake: controls.handbrake, shifting: false };
+    }
     const surface = track.surfaceAt(car.x, car.z);
-    const throttle = gearbox.update(dt, controls.throttle);
+    const throttle = gearbox.update(dt, pedals.throttle);
     car.update(dt, {
       throttle,
-      brake: controls.brake,
-      handbrake: controls.handbrake,
+      brake: pedals.brake,
+      handbrake: pedals.handbrake,
       wheelAngle: wheel.angle,
-      shifting: shifter.held || gearbox.shifting,
+      shifting: shifter.held || pedals.shifting || gearbox.shifting,
     }, surface);
     world.update(car.x, car.z);
-    if (car.collideWithTrees(world.treesNear(car.x, car.z))) sinceCrash = 0;
+    if (car.collideWithTrees(world.treesNear(car.x, car.z))) {
+      sinceCrash = 0;
+      autopilot.noteCrash();
+    }
     sinceCrash += dt;
     distance += car.speedKmh / 3.6 * dt;
 
@@ -174,7 +202,7 @@
     renderer.render(scene, camera);
     mirrors.drawOverlay();
 
-    hud.update({ car, gearbox, wheel, shifter, distance, handbrake: controls.handbrake, message: messageFor(surface, sinceCrash) });
+    hud.update({ car, gearbox, wheel, shifter, distance, handbrake: pedals.handbrake, selfDriving: autopilot.active, message: messageFor(surface, sinceCrash) });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

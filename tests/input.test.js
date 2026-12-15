@@ -145,3 +145,28 @@ test('T switches the gearbox in either mode', () => {
     assert.strictEqual(toggles, 1);
   }
 });
+
+test('P switches self-driving, and any steering, pedal or gear input takes control back', () => {
+  const wheel = new ED.SteeringWheel(), shifter = new ED.Shifter();
+  let toggles = 0, takeovers = 0;
+  const controls = new ED.Controls({
+    wheel, shifter, onGearChosen() {}, onGearStep() {}, onToggleView() {}, onToggleHelp() {},
+    onToggleTransmission() {}, onModeChange() {},
+    onToggleAutopilot: () => toggles++, onPlayerInput: () => takeovers++,
+  });
+  controls.keyDown('KeyP'); controls.keyUp('KeyP');
+  assert.strictEqual(toggles, 1);
+  for (const key of ['KeyC', 'KeyH', 'KeyK', 'KeyA', 'ShiftLeft']) { controls.keyDown(key); controls.keyUp(key); }
+  assert.strictEqual(takeovers, 0, 'camera, hint, course, and mode 2 keys in mode 1, are not driving');
+  for (const key of ['KeyW', 'KeyS', 'Space', 'KeyE', 'KeyQ']) { controls.keyDown(key); controls.keyUp(key); }
+  controls.buttonDown(); controls.buttonUp();
+  assert.strictEqual(takeovers, 6);
+  controls.keyDown('KeyW', true);
+  assert.strictEqual(takeovers, 6, 'a held key repeating counts once');
+
+  controls.setMode(ED.KEY_STEERING);
+  takeovers = 0;
+  for (const key of ['KeyA', 'ArrowRight', 'ShiftLeft']) { controls.keyDown(key); controls.keyUp(key); }
+  controls.buttonDown();
+  assert.strictEqual(takeovers, 3);
+});

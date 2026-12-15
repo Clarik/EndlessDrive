@@ -27,6 +27,7 @@ kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4
 #mode { position: fixed; bottom: calc(18px + clamp(70px, 12vh, 96px)); left: 50%; transform: translateX(-50%); padding: 4px 12px;
   max-width: 60vw; text-align: center; border-radius: 6px; background: rgba(0, 0, 0, 0.55);
   font-size: clamp(11px, 1.8vh, 13px); color: #ddd; }
+#mode.self-driving { background: rgba(20, 90, 160, 0.8); color: #fff; font-weight: 700; }
 
 #dash { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex;
   align-items: center; gap: 18px; padding: 10px 20px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); }

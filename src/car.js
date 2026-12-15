@@ -241,5 +241,5 @@
     }
   }
 
-  Object.assign(ED, { Car, clutchState, engineTorque, IDLE_RPM, REDLINE_RPM, GEAR_RATIOS });
+  Object.assign(ED, { Car, clutchState, engineTorque, IDLE_RPM, REDLINE_RPM, GEAR_RATIOS, WHEELBASE, STEERING_RATIO });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});
