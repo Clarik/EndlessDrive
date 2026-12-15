@@ -70,6 +70,12 @@ The numbers are named constants at the top of `src/gearbox.js`.
 - Courses: **Straight** has long straights and a wider road; **Semi straight** winds;
   **Lost in the forest** is a narrow lane with tight S-bends, trees close to the edge,
   and dark, misty light. Switching course puts you stopped on the new road.
+- Hills: the land rises and falls, and the road climbs and drops with it, but never
+  more than 10 m per 100 m (Straight 4%, Semi straight 9%, Lost in the forest 10% with
+  short dips). The road is level from side to side; the hills grow back beside it, and
+  the forest course is the steepest and bumpiest. The car always stays on the ground and
+  tilts with it: uphill slows you, downhill speeds you up, in neutral you roll back, and
+  the handbrake or brake holds you on a hill.
 - Go more than 150 m from the road and a 10 second countdown starts. Get back in time,
   or you are put back in the middle of the road, stopped and in neutral.
 - The rear-view and side mirrors are small live views behind the car.
@@ -81,14 +87,15 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 
 | File | What it does |
 | --- | --- |
-| `src/track.js` | The three courses, where the road, path and dirt tracks are, and what surface is under a point |
+| `src/terrain.js` | Smooth noise for the hills |
+| `src/track.js` | The three courses, where the road, path and dirt tracks are, the ground height, and what surface is under a point |
 | `src/forest.js` | Which trees grow in each 50 m square of the world |
 | `src/steering.js` | The steering wheel: mouse drag or A/D to turn, slow return to centre |
 | `src/shifter.js` | The H-pattern gear stick |
 | `src/gearbox.js` | Manual and automatic gearboxes, and E/Q gear steps |
 | `src/car.js` | Engine, gears, automatic clutch, brakes, steering and tree crashes |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
-| `src/world.js` | Builds and removes road and forest meshes around the car |
+| `src/world.js` | Builds and removes the hilly ground, road and forest meshes around the car |
 | `src/carModel.js` | The car's 3D model |
 | `src/mirrors.js` | Rear-view and side mirrors |
 | `src/input.js` | The two control modes, keyboard and mouse, and the pointer lock |
@@ -99,7 +106,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 
 ## Tests
 
-The game logic (road, forest, steering, gear stick, gearboxes, control modes, car physics, rescue) has tests
+The game logic (road, hills, forest, steering, gear stick, gearboxes, control modes, car physics, rescue) has tests
 that run in Node.js 20 or newer:
 
 ```

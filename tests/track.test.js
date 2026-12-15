@@ -99,3 +99,84 @@ test('every course: road and path stay apart, trees stay off the road, and the r
     }
   }
 });
+
+// Height along the road's centre line, measured per metre driven (not per metre of z).
+function roadProfile(track, from, to, step = 1) {
+  const points = [];
+  let s = 0, prev = null;
+  for (let z = from; z <= to; z += step) {
+    const x = track.roadX(z), y = track.heightAt(x, z);
+    if (prev) s += Math.hypot(x - prev.x, z - prev.z);
+    points.push({ s, y, x, z });
+    prev = { x, z };
+  }
+  return points;
+}
+
+test('the road never climbs or drops more than the grade cap, on every course', () => {
+  for (const id of ED.COURSE_ORDER) {
+    const track = ED.createTrack(11, id);
+    assert.ok(track.maxRoadGrade <= ED.GRADE_CAP, `${id}: the waves can add up past the cap`);
+    const p = roadProfile(track, -2000, 6000);
+    let steepest = 0;
+    for (let i = 1; i < p.length; i++) steepest = Math.max(steepest, Math.abs(p[i].y - p[i - 1].y) / (p[i].s - p[i - 1].s));
+    assert.ok(steepest <= ED.GRADE_CAP, `${id}: ${(steepest * 100).toFixed(1)}% slope`);
+    assert.ok(steepest > ED.GRADE_CAP / 3, `${id}: should have real hills`);
+  }
+});
+
+test('the road bends over crests and dips gently, with no sudden jumps', () => {
+  for (const id of ED.COURSE_ORDER) {
+    const track = ED.createTrack(11, id);
+    const p = roadProfile(track, 0, 8000, 2);
+    let crests = 0, sharpest = 0;
+    for (let i = 1; i < p.length - 1; i++) {
+      const before = (p[i].y - p[i - 1].y) / (p[i].s - p[i - 1].s);
+      const after = (p[i + 1].y - p[i].y) / (p[i + 1].s - p[i].s);
+      sharpest = Math.max(sharpest, Math.abs(after - before) / (p[i + 1].s - p[i - 1].s) * 2);
+      if (before > 0 && after <= 0) crests++;
+      assert.ok(Math.abs(p[i].y - p[i - 1].y) < 0.25, 'a jump in the road');
+    }
+    assert.ok(crests >= 4, `${id}: only ${crests} hill tops`);
+    // Slope changes by at most 0.004 per metre: a curve 250 m across or wider. Even at
+    // the car's top speed that pushes it down less than gravity holds it.
+    assert.ok(sharpest < 0.004, `${id}: slope changes by ${sharpest.toFixed(4)} per metre`);
+  }
+});
+
+test('the road is level from side to side, even in bends', () => {
+  for (const id of ED.COURSE_ORDER) {
+    const track = ED.createTrack(11, id);
+    for (let z = 0; z < 3000; z += 7) {
+      const s = track.roadSlope(z), n = 1 / Math.sqrt(1 + s * s), w = track.roadHalfWidth;
+      const left = track.heightAt(track.roadX(z) + n * w, z - s * n * w);
+      const right = track.heightAt(track.roadX(z) - n * w, z + s * n * w);
+      assert.ok(Math.abs(left - right) < 0.02, `${id} at z=${z}: ${(left - right).toFixed(3)} m`);
+    }
+  }
+});
+
+test('hills grow away from the road, and the forest is the hilliest course', () => {
+  const steepness = {};
+  for (const id of ED.COURSE_ORDER) {
+    const track = ED.createTrack(11, id);
+    const rand = ED.mulberry32(3);
+    let beside = 0, slopeSum = 0, count = 0;
+    for (let z = 0; z < 4000; z += 5) {
+      const x = track.roadX(z), y = track.heightAt(x, z);
+      for (const side of [1, -1]) {
+        beside = Math.max(beside, Math.abs(track.heightAt(x + side * (track.roadHalfWidth + 2), z) - y));
+      }
+      // Ground well away from the road, the path and the spurs.
+      const fx = x + (60 + rand() * 200) * (rand() < 0.5 ? 1 : -1), fz = z + rand() * 50;
+      if (track.distanceFromRoad(fx, fz) === 0) continue;
+      const h = track.heightAt(fx, fz);
+      slopeSum += Math.hypot(track.heightAt(fx + 1, fz) - h, track.heightAt(fx, fz + 1) - h);
+      count++;
+    }
+    assert.ok(beside < 0.3, `${id}: the shoulder is not flat (${beside.toFixed(2)} m)`);
+    steepness[id] = slopeSum / count;
+  }
+  assert.ok(steepness.straight > 0.01, 'even the straight course has some hills');
+  assert.ok(steepness.straight < steepness.semi && steepness.semi < steepness.forest, JSON.stringify(steepness));
+});

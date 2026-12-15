@@ -19,7 +19,9 @@ test('an autopilot can follow the road through all the gears without crashing', 
   const track = ED.createTrack(SEED);
   const car = new ED.Car();
   car.placeAt(track.roadX(0) - 2, 0, Math.atan(track.roadSlope(0)));
-  let crashes = 0;
+  car.ground = track;
+  car.placeAt(car.x, car.z, car.heading);
+  let crashes = 0, crests = 0, lastGrade = 0;
 
   for (let t = 0; t < 90; t += DT) {
     // Aim at a point on the right-hand lane a little way ahead.
@@ -34,6 +36,9 @@ test('an autopilot can follow the road through all the gears without crashing', 
     car.update(DT, { throttle: kmh < 80 ? 1 : 0, brake: 0, handbrake: false, wheelAngle, shifting: false },
       track.surfaceAt(car.x, car.z));
     if (car.collideWithTrees(treesNear(track, car.x, car.z))) crashes++;
+    assert.strictEqual(car.y, track.heightAt(car.x, car.z), 'the car left the ground');
+    if (lastGrade > 0 && car.grade <= 0) crests++;
+    lastGrade = car.grade;
   }
 
   assert.ok(Number.isFinite(car.x) && Number.isFinite(car.z));
@@ -41,4 +46,5 @@ test('an autopilot can follow the road through all the gears without crashing', 
   assert.strictEqual(track.surfaceAt(car.x, car.z), 'road');
   assert.ok(car.z > 1200, `only got to z=${car.z.toFixed(0)}`);
   assert.strictEqual(car.gear, '5');
+  assert.ok(crests >= 2, 'drove over hill tops');
 });

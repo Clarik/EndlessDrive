@@ -4,6 +4,14 @@
 // Coordinates: y is up and the road heads towards +z. The road's centre line is a
 // smooth sum of sine waves, x = roadX(z), so it is defined for every z and never ends.
 // Facing +z, the driver's left is +x and right is -x.
+//
+// Hills: the ground height is heightAt(x, z). It has two parts:
+//   - the road's rise and fall, a sum of long, low sine waves along z. Each wave adds at
+//     most amp / len to the slope, so adding them up gives the steepest the road can ever
+//     be, and the courses keep that under GRADE_CAP. The whole landscape rises and falls
+//     with it, so the road follows the big hills.
+//   - smaller hills and bumps from noise, which are flattened out on and beside the road,
+//     the dirt path and the spurs, and blend back in further away.
 (function (ED) {
   'use strict';
 
@@ -12,6 +20,10 @@
   const PATH_SIDE = -1;           // the path runs on the driver's right
   const SPUR_SPACING = 180;       // a dirt track links road and path this often
   const SPUR_HALF_WIDTH = 1.6;
+  const GRADE_CAP = 0.1;          // the road never climbs or drops more than 10 m per 100 m
+  const FLAT_SHOULDER = 3;        // metres of flat ground kept beside the road and paths ...
+  const HILL_BLEND = 25;          // ... before the hills grow back to full size over this distance
+  const SIDE_EASE = 6;            // metres; see stationShift() in createTrack
 
   // The three kinds of course. The road is a sum of sine waves; each bend is
   // { amp: metres sideways, len: metres along the road per radian }. Bigger amp over a
@@ -22,7 +34,10 @@
       bends: [{ amp: 30, len: 420 }, { amp: 6, len: 140 }],    // long straights, very gentle bends
       roadHalfWidth: 4.5, pathOffset: 18,
       treesPerCell: 35, clearing: 4,
-      fog: [60, 220], light: 1,
+      fog: [60, 200], light: 1,
+      // rise: the road's hills, { amp: metres up, len: metres along per radian }
+      rise: [{ amp: 5, len: 220 }, { amp: 1.5, len: 80 }],                       // up to 4% slope
+      hills: [{ amp: 3, size: 120 }, { amp: 0.8, size: 40 }],                     // gentle fields
     },
     semi: {
       name: 'Semi straight',
@@ -30,6 +45,8 @@
       roadHalfWidth: ROAD_HALF_WIDTH, pathOffset: 16,
       treesPerCell: 45, clearing: 2.5,
       fog: [40, 160], light: 1,
+      rise: [{ amp: 9, len: 180 }, { amp: 3, len: 70 }],                         // up to 9% slope
+      hills: [{ amp: 6, size: 90 }, { amp: 1.5, size: 28 }],
     },
     forest: {
       name: 'Lost in the forest',
@@ -37,6 +54,8 @@
       roadHalfWidth: 2.8, pathOffset: 14,                      // a narrow, twisty lane
       treesPerCell: 110, clearing: 1.2,                         // trees close to the edge
       fog: [12, 65], light: 0.5,                                // dark and misty
+      rise: [{ amp: 5, len: 110 }, { amp: 1.5, len: 40 }, { amp: 0.2, len: 12 }], // short climbs and dips, up to 10%
+      hills: [{ amp: 9, size: 60 }, { amp: 2.2, size: 22 }, { amp: 0.35, size: 7 }], // steep, bumpy ground
     },
   };
   const COURSE_ORDER = ['straight', 'semi', 'forest'];
@@ -51,6 +70,8 @@
     const bends = course.bends.map(b => ({ ...b, phase: randomPhase() }));
     const pathWander = { amp: 4, len: 40, phase: randomPhase() };
     const spurOffset = rand() * SPUR_SPACING;
+    const rise = course.rise.map(r => ({ ...r, phase: randomPhase() }));
+    const hills = ED.hillNoise(Math.floor(rand() * 4294967296), course.hills);
 
     const wave = (z, w) => w.amp * Math.sin(z / w.len + w.phase);
     const waveSlope = (z, w) => (w.amp / w.len) * Math.cos(z / w.len + w.phase);
@@ -85,6 +106,43 @@
       return x >= Math.min(a, b) - margin && x <= Math.max(a, b) + margin;
     }
 
+    // The road's height and slope (rise per metre of z) along its centre line.
+    const roadHeight = z => rise.reduce((y, r) => y + wave(z, r), 0);
+    const roadGrade = z => rise.reduce((g, r) => g + waveSlope(z, r), 0);
+
+    // How far a point is from the edge of the road, the path or a spur, whichever is nearest.
+    function distanceFromWays(x, z) {
+      const zs = nearestSpurZ(z), a = roadX(zs), b = pathX(zs);
+      const dx = Math.max(0, Math.min(a, b) - x, x - Math.max(a, b));
+      const dz = Math.max(0, Math.abs(z - zs) - SPUR_HALF_WIDTH);
+      return Math.min(
+        Math.abs(distanceFromRoad(x, z)) - roadHalfWidth,
+        Math.abs(distanceFromPath(x, z)) - PATH_HALF_WIDTH,
+        Math.sqrt(dx * dx + dz * dz));
+    }
+
+    // Where on the road (as a z) a point at signed distance d to the side lines up with.
+    // On the road and its shoulder this is exact, so the road is level from side to side
+    // even in a bend. Further out it eases off smoothly instead of growing for ever.
+    const sideReach = roadHalfWidth + FLAT_SHOULDER;
+    function stationShift(d) {
+      const a = Math.abs(d);
+      const reach = a <= sideReach ? a : sideReach + SIDE_EASE * Math.tanh((a - sideReach) / SIDE_EASE);
+      return Math.sign(d) * reach;
+    }
+
+    // Ground height in metres at any point. The car, the trees, the road and the ground
+    // mesh all use this, so they always agree.
+    function heightAt(x, z) {
+      const s = roadSlope(z);
+      const base = roadHeight(z + (s / Math.sqrt(1 + s * s)) * stationShift(distanceFromRoad(x, z)));
+      const hillShare = ED.smoothstep(FLAT_SHOULDER, FLAT_SHOULDER + HILL_BLEND, distanceFromWays(x, z));
+      return hillShare > 0 ? base + hillShare * hills(x, z) : base;
+    }
+
+    // The steepest slope the road's waves can ever add up to.
+    const maxRoadGrade = course.rise.reduce((g, r) => g + r.amp / r.len, 0);
+
     function surfaceAt(x, z) {
       if (Math.abs(distanceFromRoad(x, z)) <= roadHalfWidth) return 'road';
       if (Math.abs(distanceFromPath(x, z)) <= PATH_HALF_WIDTH || onSpur(x, z)) return 'dirt';
@@ -103,10 +161,11 @@
       roadX, roadSlope, pathX, pathSlope,
       distanceFromRoad, distanceFromPath,
       spursBetween, surfaceAt, isOpenGround,
+      heightAt, roadHeight, roadGrade, maxRoadGrade,
     };
   }
 
   Object.assign(ED, {
-    createTrack, COURSES, COURSE_ORDER, DEFAULT_COURSE, ROAD_HALF_WIDTH, PATH_HALF_WIDTH, SPUR_HALF_WIDTH,
+    createTrack, COURSES, COURSE_ORDER, DEFAULT_COURSE, ROAD_HALF_WIDTH, PATH_HALF_WIDTH, SPUR_HALF_WIDTH, GRADE_CAP,
   });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

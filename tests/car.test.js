@@ -172,3 +172,62 @@ test('the handbrake holds a stopped car, even with gas in 1st', () => {
   drive(car, 1, { throttle: 1 });
   assert.ok(car.speed > 1, 'drives off once Space is let go');
 });
+
+// A long hill: the ground rises and falls along z only.
+const rollingHill = grade => ({ heightAt: (x, z) => grade * z });
+
+test('uphill slows the car and downhill speeds it up', () => {
+  const coast = ground => {
+    const car = new ED.Car();
+    car.ground = ground;
+    car.placeAt(0, 0, 0);
+    car.speed = 20;
+    for (let t = 0; t < 5; t += DT) car.update(DT, idle, 'road');
+    return car.speed;
+  };
+  const flat = coast(null), up = coast(rollingHill(0.08)), down = coast(rollingHill(-0.08));
+  assert.ok(up < flat - 3, `uphill ${up.toFixed(1)} vs flat ${flat.toFixed(1)}`);
+  assert.ok(down > flat + 3, `downhill ${down.toFixed(1)} vs flat ${flat.toFixed(1)}`);
+});
+
+test('on a hill the car rolls back in neutral, and the handbrake or brake holds it', () => {
+  const parked = controls => {
+    const car = new ED.Car();
+    car.ground = rollingHill(0.08);
+    car.placeAt(0, 0, 0);       // facing uphill
+    for (let t = 0; t < 4; t += DT) car.update(DT, { ...idle, ...controls }, 'road');
+    return car;
+  };
+  assert.ok(parked({}).speed < -1, 'rolls back down the hill');
+  assert.strictEqual(parked({ handbrake: true }).speed, 0);
+  assert.strictEqual(parked({ handbrake: true }).z, 0);
+  assert.strictEqual(parked({ brake: 1 }).speed, 0);
+});
+
+test('the car never leaves the ground, even flat out over hill tops', () => {
+  // Steeper and sharper crests than any road, taken at well over 200 km/h.
+  const ground = { heightAt: (x, z) => 5 * Math.sin(z / 30) + 0.3 * Math.sin(x / 9) };
+  const car = new ED.Car();
+  car.ground = ground;
+  car.placeAt(0, 0, 0);
+  car.speed = 60;
+  car.setGear('5');
+  let crests = 0, lastGrade = car.grade;
+  for (let t = 0; t < 30; t += DT) {
+    car.update(DT, { ...idle, throttle: 1, wheelAngle: 10 * Math.sin(t) }, 'road');
+    assert.strictEqual(car.y, ground.heightAt(car.x, car.z));
+    if (lastGrade > 0 && car.grade <= 0) crests++;
+    lastGrade = car.grade;
+  }
+  assert.ok(crests >= 5 && car.speed > 40, `${crests} crests at ${car.speedKmh.toFixed(0)} km/h`);
+});
+
+test('the car leans and points with the ground under its wheels', () => {
+  const car = new ED.Car();
+  car.ground = { heightAt: (x, z) => 0.1 * z + 0.05 * x };   // uphill ahead, left side higher
+  car.placeAt(0, 0, 0);
+  assert.ok(Math.abs(car.pitch - Math.atan(0.1)) < 1e-9);
+  assert.ok(Math.abs(car.roll - Math.atan(0.05)) < 1e-9);
+  car.placeAt(0, 0, Math.PI);   // turned round: downhill, right side higher
+  assert.ok(car.pitch < 0 && car.roll < 0);
+});

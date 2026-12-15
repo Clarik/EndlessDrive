@@ -11,15 +11,15 @@ test('the world fills in around the car and clears up behind it', () => {
   const track = ED.createTrack(5);
   const world = new ED.World(scene, track, 5);
   world.update(track.roadX(0), 0);
-  // Ground + road pieces + tree cells, with one spare ring kept before removal.
-  const maxChildren = 1 + 9 + 9 * 9;
+  // Road pieces + tree cells + ground cells, with one spare ring kept before removal.
+  const maxChildren = 9 + 9 * 9 + 11 * 11;
   assert.ok(world.treesNear(track.roadX(0) + 30, 0).length > 0);
 
   for (let z = 0; z <= 2000; z += 10) world.update(track.roadX(z), z);
   assert.ok(scene.children.length <= maxChildren, 'old pieces are removed');
   for (let x = 0; x <= 1000; x += 10) world.update(x, 2000);   // far off to the side
   assert.ok(scene.children.length <= maxChildren);
-  assert.ok(world.treeCells.size <= 81 && world.roadPieces.size <= 9);
+  assert.ok(world.treeCells.size <= 81 && world.roadPieces.size <= 9 && world.groundCells.size <= 121);
 
   let triangles = 0;
   scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh) triangles += o.geometry.attributes.position.count / 3; });
@@ -62,4 +62,58 @@ test('the mirrors sit inside the screen: rear one top centre, side ones at the e
   }
   assert.strictEqual(rear.holder.position.x, 640);
   assert.ok(left.holder.position.x < 640 && right.holder.position.x > 640);
+});
+
+test('the ground, the road and the trees all sit at the ground height', () => {
+  const scene = new THREE.Scene();
+  const track = ED.createTrack(5, 'forest');
+  const world = new ED.World(scene, track, 5);
+  const z = 300;
+  world.update(track.roadX(z), z);
+  const p = new THREE.Vector3();
+
+  let hilly = 0;
+  for (const mesh of world.groundCells.values()) {
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 37) {
+      p.fromBufferAttribute(pos, i);
+      assert.ok(Math.abs(p.y - track.heightAt(p.x, p.z)) < 1e-3);
+      if (Math.abs(p.y - track.roadHeight(p.z)) > 2) hilly++;
+    }
+  }
+  assert.ok(hilly > 100, 'the ground away from the road has hills');
+
+  for (const piece of world.roadPieces.values()) {
+    const pos = piece.children[0].geometry.attributes.position;   // asphalt
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i);
+      const lift = p.y - track.heightAt(p.x, p.z);
+      assert.ok(lift > 0.03 && lift < 0.07, 'the road lies just on the ground');
+    }
+  }
+
+  const m = new THREE.Matrix4(), base = new THREE.Vector3();
+  for (const cell of world.treeCells.values()) {
+    const trunks = cell.group.children[0];
+    cell.trees.forEach((tree, i) => {
+      trunks.getMatrixAt(i, m);
+      base.setFromMatrixPosition(m);
+      const sinkIn = track.heightAt(tree.x, tree.z) - base.y;
+      assert.ok(sinkIn > 0 && sinkIn < 0.5, 'a tree floats or is buried');
+    });
+  }
+});
+
+test('the car model and the mirrors stand on the ground and tilt with it', () => {
+  const model = ED.createCarModel();
+  model.userData.sync({ x: 3, y: 7, z: 4, heading: 1, pitch: 0.1, roll: -0.05, wheelSpin: 0, wheelSteer: 0 });
+  assert.strictEqual(model.position.y, 7);
+  const nose = new THREE.Vector3(0, 0, 1).applyEuler(model.rotation);
+  assert.ok(nose.y > 0, 'nose up on an uphill');
+
+  const mirrors = new ED.Mirrors(null);
+  const rendered = [];
+  mirrors.renderer = { setRenderTarget() {}, clear() {}, render(scene, camera) { rendered.push(camera.position.y); } };
+  mirrors.renderViews(new THREE.Scene(), { x: 0, y: 12, z: 0, heading: 0, pitch: 0 });
+  assert.ok(rendered.every(y => y > 12.9 && y < 13.5), 'mirrors ride with the car');
 });

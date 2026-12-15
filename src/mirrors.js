@@ -34,6 +34,7 @@
         holder.add(frame, glass);
         this.overlay.add(holder);
         const camera = new THREE.PerspectiveCamera(spec.fov, spec.width / spec.height, 0.3, 140);
+        camera.rotation.order = 'YXZ';
         return { spec, target, camera, holder, w, h };
       });
     }
@@ -56,9 +57,12 @@
       const sin = Math.sin(car.heading), cos = Math.cos(car.heading);
       for (const m of this.mirrors) {
         const [mx, my, mz] = m.spec.mount;
-        m.camera.position.set(car.x + mx * cos + mz * sin, my, car.z - mx * sin + mz * cos);
-        // A camera looks down its own -z, so heading + yaw makes it look backwards.
-        m.camera.rotation.set(0, car.heading + m.spec.yaw, 0);
+        // Mirrors ride on the car: lifted by the ground height and tilted with the nose.
+        const lift = mz * Math.tan(car.pitch || 0);
+        m.camera.position.set(car.x + mx * cos + mz * sin, (car.y || 0) + my + lift, car.z - mx * sin + mz * cos);
+        // A camera looks down its own -z, so heading + yaw makes it look backwards; nose up
+        // means the mirrors look a little down behind.
+        m.camera.rotation.set(-(car.pitch || 0), car.heading + m.spec.yaw, 0);
         this.renderer.setRenderTarget(m.target);
         this.renderer.clear();
         this.renderer.render(scene, m.camera);

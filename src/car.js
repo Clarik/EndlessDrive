@@ -29,6 +29,8 @@
   const SLIP_RECOVERY = 0.5;            // seconds for a slide to shrink to a third once Space is let go
   const SLIP_SCRUB = 6;                 // m/s^2 lost when the car travels fully sideways
   const MAX_SLIP = 1.2;                 // radians between where the car points and where it goes
+  const AXLE_OFFSET = 1.3;              // metres from the car's centre to each axle
+  const HALF_TRACK = 0.85;              // metres from the centre line to each wheel
   const AIR_DRAG = 0.42;                // N per (m/s)^2
   const GRAVITY = 9.81;
 
@@ -84,6 +86,28 @@
       this.wheelSpin = 0;           // radians, for drawing the wheels
       this.slip = 0;                // radians; the car travels towards heading + slip
       this.crashes = 0;
+      // The car never leaves the ground: y is always the ground height under its centre,
+      // and pitch and roll come from the ground under the wheels. There is no flying.
+      this.ground = null;           // anything with heightAt(x, z); null means flat
+      this.y = 0;
+      this.pitch = 0;               // radians, nose up is positive
+      this.roll = 0;                // radians, left side up is positive
+      this.grade = 0;               // rise per metre along the heading (uphill is positive)
+    }
+
+    heightAt(x, z) { return this.ground ? this.ground.heightAt(x, z) : 0; }
+
+    // Sits the car on the ground where it is now and tilts it to match the slope.
+    settle() {
+      const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+      const front = this.heightAt(this.x + fx * AXLE_OFFSET, this.z + fz * AXLE_OFFSET);
+      const back = this.heightAt(this.x - fx * AXLE_OFFSET, this.z - fz * AXLE_OFFSET);
+      const left = this.heightAt(this.x + fz * HALF_TRACK, this.z - fx * HALF_TRACK);
+      const right = this.heightAt(this.x - fz * HALF_TRACK, this.z + fx * HALF_TRACK);
+      this.y = this.heightAt(this.x, this.z);
+      this.grade = (front - back) / (2 * AXLE_OFFSET);
+      this.pitch = Math.atan(this.grade);
+      this.roll = Math.atan((left - right) / (2 * HALF_TRACK));
     }
 
     get speedKmh() { return Math.abs(this.speed) * 3.6; }
@@ -135,8 +159,10 @@
         driveForce = (torque * ratio) / WHEEL_RADIUS;
       }
 
-      // Drive pushes the car; everything else only slows it down, never backwards.
-      this.speed += (driveForce / MASS) * dt;
+      // Drive and the slope push the car (uphill slows it, downhill speeds it up, and it
+      // rolls back on a hill if nothing holds it); everything else only slows it down.
+      const downhillPull = -GRAVITY * Math.sin(this.pitch);
+      this.speed += (driveForce / MASS + downhillPull) * dt;
       const slowing = surface.rolling * GRAVITY +
         (AIR_DRAG * this.speed * this.speed +
           controls.brake * BRAKE_FORCE +
@@ -172,6 +198,7 @@
       this.x += Math.sin(travel) * this.speed * dt;
       this.z += Math.cos(travel) * this.speed * dt;
       this.wheelSpin += (this.speed / WHEEL_RADIUS) * dt;
+      this.settle();
     }
 
     // Pushes the car out of any tree it overlaps. A hit faster than CRASH_SPEED kills
@@ -203,12 +230,14 @@
         this.crashes++;
         if (!(this.gear === 'N' || LAUNCH_GEARS.includes(this.gear))) this.stall();
       }
+      this.settle();
       return crashed;
     }
 
     // Puts the car down at a spot, stopped and in neutral with the engine running.
     placeAt(x, z, heading) {
       Object.assign(this, { x, z, heading, speed: 0, slip: 0, gear: 'N', stalled: false, rpm: IDLE_RPM });
+      this.settle();
     }
   }
 

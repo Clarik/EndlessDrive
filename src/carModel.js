@@ -38,9 +38,10 @@
       wheels.push({ pivot, wheel, front });
     }
 
+    car.rotation.order = 'YXZ';                   // turn, then tilt nose up or down, then lean
     car.userData.sync = function (state) {
-      car.position.set(state.x, 0, state.z);
-      car.rotation.y = state.heading;
+      car.position.set(state.x, state.y || 0, state.z);
+      car.rotation.set(-(state.pitch || 0), state.heading, state.roll || 0);
       for (const w of wheels) {
         w.wheel.rotation.x = state.wheelSpin;
         if (w.front) w.pivot.rotation.y = -state.wheelSteer;
