@@ -33,3 +33,19 @@ test('the car lands on the road centre, facing along it the way it was going', (
   assert.ok(Math.abs(track.distanceFromRoad(spot.x, spot.z)) < 0.01);
   assert.ok(Math.cos(spot.heading) < 0, 'still facing -z');
 });
+
+test('on every course, a car far from the road is warned, then put back on it', () => {
+  for (const id of ED.COURSE_ORDER) {
+    const track = ED.createTrack(8, id);
+    const car = new ED.Car();
+    car.placeAt(track.roadX(-300) - 400, -300, 0.3);
+    const rescue = new ED.RoadRescue();
+    let rescued = false;
+    for (let t = 0; t < 12 && !rescued; t += 1 / 60) {
+      rescued = rescue.update(1 / 60, track.distanceFromRoad(car.x, car.z));
+    }
+    assert.ok(rescued, `${id}: no rescue`);
+    const spot = ED.roadSpotNear(track, car);
+    assert.strictEqual(track.surfaceAt(spot.x, spot.z), 'road', id);
+  }
+});

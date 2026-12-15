@@ -7,7 +7,7 @@
   const SKY = 0x9cc3d8;
   const CRASH_MESSAGE_TIME = 2.5;   // seconds
 
-  const track = ED.createTrack(SEED);
+  let track = ED.createTrack(SEED);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -17,10 +17,22 @@
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 40, 160);
-  scene.add(new THREE.HemisphereLight(0xdfefff, 0x34502a, 0.9));
+  const skyLight = new THREE.HemisphereLight(0xdfefff, 0x34502a, 0.9);
+  scene.add(skyLight);
   const sun = new THREE.DirectionalLight(0xfff2d6, 1.4);
   sun.position.set(40, 80, 20);
   scene.add(sun);
+
+  // Each course has its own light: the forest is darker and mistier.
+  function applyCourseLight() {
+    const { fog, light } = track.course;
+    scene.background.set(SKY).multiplyScalar(light);
+    scene.fog.color.copy(scene.background);
+    [scene.fog.near, scene.fog.far] = fog;
+    skyLight.intensity = 0.9 * light;
+    sun.intensity = 1.4 * light;
+  }
+  applyCourseLight();
 
   const camera = new THREE.PerspectiveCamera(65, 1, 0.3, 400);
   const world = new ED.World(scene, track, SEED);
@@ -36,11 +48,33 @@
   const hud = new ED.Hud();
 
   // Start in the right-hand lane, facing along the road.
-  car.placeAt(track.roadX(0) - ED.ROAD_HALF_WIDTH / 2, 0, Math.atan(track.roadSlope(0)));
+  car.placeAt(track.roadX(0) - track.roadHalfWidth / 2, 0, Math.atan(track.roadSlope(0)));
   camera.position.set(car.x - Math.sin(car.heading) * 8, 3.4, car.z - Math.cos(car.heading) * 8);
 
   // Keeps the on-screen gear stick in the slot of the gear in use.
   const syncStick = () => shifter.placeAt(gearbox.stickGear);
+
+  // Puts the car stopped and in neutral on the road near where it is.
+  function putCarOnRoad() {
+    const spot = ED.roadSpotNear(track, car);
+    car.placeAt(spot.x, spot.z, spot.heading);
+    shifter.reset();
+    gearbox.putInNeutral();
+    wheel.release();
+    wheel.angle = 0;
+    rescue.secondsLeft = null;
+    camera.position.set(spot.x - Math.sin(spot.heading) * 8, 3.4, spot.z - Math.cos(spot.heading) * 8);
+  }
+
+  // K: the next kind of course, built around where the car is.
+  function nextCourse() {
+    const order = ED.COURSE_ORDER;
+    track = ED.createTrack(SEED, order[(order.indexOf(track.courseId) + 1) % order.length]);
+    world.setTrack(track);
+    applyCourseLight();
+    putCarOnRoad();
+    hud.showControls(controls, gearbox, track);
+  }
 
   let cockpitView = false;
   const controls = ED.setupInput({
@@ -49,8 +83,9 @@
     onLockChange: locked => hud.setPointerLocked(locked),
     onGearChosen: gear => { gearbox.choose(gear); syncStick(); },
     onGearStep: direction => { gearbox.step(direction); syncStick(); },
-    onToggleTransmission: () => { gearbox.toggleAutomatic(); syncStick(); hud.showControls(controls, gearbox); },
-    onModeChange: () => { syncStick(); hud.showControls(controls, gearbox); },
+    onToggleTransmission: () => { gearbox.toggleAutomatic(); syncStick(); hud.showControls(controls, gearbox, track); },
+    onModeChange: () => { syncStick(); hud.showControls(controls, gearbox, track); },
+    onNextCourse: nextCourse,
     onToggleView: () => { cockpitView = !cockpitView; },
     onToggleHelp: () => hud.toggleHelp(),
   });
@@ -62,7 +97,7 @@
     camera.updateProjectionMatrix();
     mirrors.layout(w, h);
   }
-  hud.showControls(controls, gearbox);
+  hud.showControls(controls, gearbox, track);
   window.addEventListener('resize', resize);
   resize();
 
@@ -121,15 +156,7 @@
     sinceCrash += dt;
     distance += car.speedKmh / 3.6 * dt;
 
-    if (rescue.update(dt, track.distanceFromRoad(car.x, car.z))) {
-      const spot = ED.roadSpotNear(track, car);
-      car.placeAt(spot.x, spot.z, spot.heading);
-      shifter.reset();
-      gearbox.putInNeutral();
-      wheel.release();
-      wheel.angle = 0;
-      camera.position.set(spot.x, 3.4, spot.z);
-    }
+    if (rescue.update(dt, track.distanceFromRoad(car.x, car.z))) putCarOnRoad();
 
     carModel.userData.sync(car);
     placeCamera(dt);

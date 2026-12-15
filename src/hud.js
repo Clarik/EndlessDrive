@@ -29,9 +29,10 @@
     }
 
     // Shows which control mode and gearbox are in use, on the dashboard and in the hint.
-    showControls(controls, gearbox) {
+    showControls(controls, gearbox, track) {
       const mouseSteering = controls.mode === ED.MOUSE_STEERING;
       this.controls = controls;
+      this.courseName = track.course.name;
       this.el.transmission.textContent = gearbox.automatic ? 'AUTO' : 'MANUAL';
       this.el.transmission.classList.toggle('auto', gearbox.automatic);
 
@@ -46,6 +47,7 @@
         ['W / S', 'gas / brake'],
         ['Space', 'handbrake (slides the rear at speed)'],
         ['M', 'switch mode'],
+        ['K', `course: ${track.course.name}`],
         ['T', gearbox.automatic ? 'manual gearbox' : 'automatic gearbox'],
         ['C', 'camera'],
         ['H', 'hide this'],
@@ -72,7 +74,7 @@
     // doing and how to drive it.
     modeLine(gearbox) {
       const mouseSteering = this.controls.mode === ED.MOUSE_STEERING;
-      const mode = `Mode ${this.controls.mode} (M)`;
+      const mode = `${this.courseName} (K)  ·  Mode ${this.controls.mode} (M)`;
       if (!gearbox.automatic) {
         return `${mode}  ·  Manual (T)  ·  ${mouseSteering ? 'E / Q: gear up / down' : 'Shift + mouse: gear stick'}`;
       }

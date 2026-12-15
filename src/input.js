@@ -6,7 +6,7 @@
 //                            move the mouse through the H gate, release Shift to engage.
 //
 // In both modes: W / Up gas, S / Down brake, Space handbrake, C camera, H controls hint,
-// T manual or automatic gearbox.
+// T manual or automatic gearbox, K next kind of course.
 // Clicking the game locks and hides the mouse pointer (Esc frees it), so the mouse can
 // keep moving without ever reaching the edge of the screen. If the browser refuses the
 // lock, the normal pointer is used instead.
@@ -26,9 +26,10 @@
   // The controls themselves, without any browser events, so they can be tested.
   class Controls {
     constructor({ wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission,
-      onModeChange }) {
+      onModeChange, onNextCourse }) {
       Object.assign(this, {
         wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission, onModeChange,
+        onNextCourse,
       });
       this.mode = MOUSE_STEERING;
       this.keys = new Set();
@@ -54,6 +55,7 @@
       if (code === 'KeyC') this.onToggleView();
       if (code === 'KeyH') this.onToggleHelp();
       if (code === 'KeyT') this.onToggleTransmission();
+      if (code === 'KeyK' && this.onNextCourse) this.onNextCourse();
       if (this.mode === MOUSE_STEERING && code === 'KeyE') this.onGearStep(1);
       if (this.mode === MOUSE_STEERING && code === 'KeyQ') this.onGearStep(-1);
     }

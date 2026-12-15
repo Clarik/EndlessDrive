@@ -7,22 +7,48 @@
 (function (ED) {
   'use strict';
 
-  const ROAD_HALF_WIDTH = 4;      // two 4 m lanes
+  const ROAD_HALF_WIDTH = 4;      // two 4 m lanes on the semi straight course
   const PATH_HALF_WIDTH = 1.6;    // dirt path beside the road
   const PATH_SIDE = -1;           // the path runs on the driver's right
   const SPUR_SPACING = 180;       // a dirt track links road and path this often
   const SPUR_HALF_WIDTH = 1.6;
 
-  function createTrack(seed) {
+  // The three kinds of course. The road is a sum of sine waves; each bend is
+  // { amp: metres sideways, len: metres along the road per radian }. Bigger amp over a
+  // shorter len makes a tighter bend.
+  const COURSES = {
+    straight: {
+      name: 'Straight',
+      bends: [{ amp: 30, len: 420 }, { amp: 6, len: 140 }],    // long straights, very gentle bends
+      roadHalfWidth: 4.5, pathOffset: 18,
+      treesPerCell: 35, clearing: 4,
+      fog: [60, 220], light: 1,
+    },
+    semi: {
+      name: 'Semi straight',
+      bends: [{ amp: 40, len: 130 }, { amp: 14, len: 55 }, { amp: 5, len: 24 }],
+      roadHalfWidth: ROAD_HALF_WIDTH, pathOffset: 16,
+      treesPerCell: 45, clearing: 2.5,
+      fog: [40, 160], light: 1,
+    },
+    forest: {
+      name: 'Lost in the forest',
+      bends: [{ amp: 22, len: 55 }, { amp: 9, len: 20 }, { amp: 2.5, len: 9 }],
+      roadHalfWidth: 2.8, pathOffset: 14,                      // a narrow, twisty lane
+      treesPerCell: 110, clearing: 1.2,                         // trees close to the edge
+      fog: [12, 65], light: 0.5,                                // dark and misty
+    },
+  };
+  const COURSE_ORDER = ['straight', 'semi', 'forest'];
+  const DEFAULT_COURSE = 'semi';
+
+  function createTrack(seed, courseId = DEFAULT_COURSE) {
+    const course = COURSES[courseId];
     const rand = ED.mulberry32(seed);
     const randomPhase = () => rand() * Math.PI * 2;
+    const roadHalfWidth = course.roadHalfWidth;
 
-    // Long sweeping bends plus a few tighter ones.
-    const bends = [
-      { amp: 40, len: 130, phase: randomPhase() },
-      { amp: 14, len: 55, phase: randomPhase() },
-      { amp: 5, len: 24, phase: randomPhase() },
-    ];
+    const bends = course.bends.map(b => ({ ...b, phase: randomPhase() }));
     const pathWander = { amp: 4, len: 40, phase: randomPhase() };
     const spurOffset = rand() * SPUR_SPACING;
 
@@ -32,7 +58,7 @@
     const roadX = z => bends.reduce((x, b) => x + wave(z, b), 0);
     const roadSlope = z => bends.reduce((s, b) => s + waveSlope(z, b), 0); // dx/dz
 
-    const pathX = z => roadX(z) + PATH_SIDE * (16 + wave(z, pathWander));
+    const pathX = z => roadX(z) + PATH_SIDE * (course.pathOffset + wave(z, pathWander));
     const pathSlope = z => roadSlope(z) + PATH_SIDE * waveSlope(z, pathWander);
 
     // Signed distance from a line x = f(z), measured square to the line.
@@ -60,24 +86,27 @@
     }
 
     function surfaceAt(x, z) {
-      if (Math.abs(distanceFromRoad(x, z)) <= ROAD_HALF_WIDTH) return 'road';
+      if (Math.abs(distanceFromRoad(x, z)) <= roadHalfWidth) return 'road';
       if (Math.abs(distanceFromPath(x, z)) <= PATH_HALF_WIDTH || onSpur(x, z)) return 'dirt';
       return 'grass';
     }
 
     // True when no road, path or spur is within `margin` metres, so a tree may grow here.
     function isOpenGround(x, z, margin) {
-      return Math.abs(distanceFromRoad(x, z)) > ROAD_HALF_WIDTH + margin &&
+      return Math.abs(distanceFromRoad(x, z)) > roadHalfWidth + margin &&
         Math.abs(distanceFromPath(x, z)) > PATH_HALF_WIDTH + margin &&
         !onSpur(x, z, margin);
     }
 
     return {
+      courseId, course, roadHalfWidth,
       roadX, roadSlope, pathX, pathSlope,
       distanceFromRoad, distanceFromPath,
       spursBetween, surfaceAt, isOpenGround,
     };
   }
 
-  Object.assign(ED, { createTrack, ROAD_HALF_WIDTH, PATH_HALF_WIDTH, SPUR_HALF_WIDTH });
+  Object.assign(ED, {
+    createTrack, COURSES, COURSE_ORDER, DEFAULT_COURSE, ROAD_HALF_WIDTH, PATH_HALF_WIDTH, SPUR_HALF_WIDTH,
+  });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

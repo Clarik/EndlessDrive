@@ -66,6 +66,15 @@
       scene.add(this.ground);
     }
 
+    // Swaps in a new course: every road piece and tree is rebuilt on the next update.
+    setTrack(track) {
+      for (const piece of this.roadPieces.values()) this.dispose(piece);
+      for (const cell of this.treeCells.values()) this.dispose(cell.group);
+      this.roadPieces.clear();
+      this.treeCells.clear();
+      this.track = track;
+    }
+
     update(carX, carZ) {
       this.ground.position.set(carX, 0, carZ);
       const cx = ED.cellOf(carX), cz = ED.cellOf(carZ);
@@ -107,9 +116,9 @@
       const z0 = cellZ * ED.CELL_SIZE, z1 = z0 + ED.CELL_SIZE;
       const road = [], paint = [], dirt = [];
 
-      pushStrip(road, t.roadX, t.roadSlope, z0, z1, 0, ED.ROAD_HALF_WIDTH, ROAD_Y);
+      pushStrip(road, t.roadX, t.roadSlope, z0, z1, 0, t.roadHalfWidth, ROAD_Y);
       for (const side of [1, -1]) {
-        pushStrip(paint, t.roadX, t.roadSlope, z0, z1, side * (ED.ROAD_HALF_WIDTH - 0.3), 0.1, LINE_Y);
+        pushStrip(paint, t.roadX, t.roadSlope, z0, z1, side * (t.roadHalfWidth - 0.3), 0.1, LINE_Y);
       }
       for (let z = Math.ceil(z0 / 9) * 9; z < z1; z += 9) {   // centre dashes: 3 m paint, 6 m gap
         pushStrip(paint, t.roadX, t.roadSlope, z, z + 3, 0, 0.1, LINE_Y);

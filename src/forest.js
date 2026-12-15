@@ -5,21 +5,22 @@
   'use strict';
 
   const CELL_SIZE = 50;           // metres
-  const TREES_TRIED_PER_CELL = 45;
-  const CLEARING = 2.5;           // metres kept free beside the road and paths
+  // How many trees are tried in each cell, and how much room is kept beside the road
+  // and paths, come from the course (track.course.treesPerCell and .clearing).
 
   const cellOf = v => Math.floor(v / CELL_SIZE);
 
   function treesForCell(track, seed, cellX, cellZ) {
     const rand = ED.mulberry32(ED.hashInts(seed, cellX, cellZ));
     const trees = [];
-    for (let i = 0; i < TREES_TRIED_PER_CELL; i++) {
+    const { treesPerCell, clearing } = track.course;
+    for (let i = 0; i < treesPerCell; i++) {
       const x = (cellX + rand()) * CELL_SIZE;
       const z = (cellZ + rand()) * CELL_SIZE;
       const height = 7 + rand() * 9;
       const radius = 0.25 + rand() * 0.3;    // trunk radius, also used for collisions
       const shade = rand();
-      if (track.isOpenGround(x, z, CLEARING + radius)) {
+      if (track.isOpenGround(x, z, clearing + radius)) {
         trees.push({ x, z, height, radius, shade });
       }
     }
