@@ -12,6 +12,11 @@
 //     with it, so the road follows the big hills.
 //   - smaller hills and bumps from noise, which are flattened out on and beside the road,
 //     the dirt path and the spurs, and blend back in further away.
+//
+// The ocean road has the sea on its left (+x): past a fence beside the road the ground
+// drops to a beach or a cliff and on under the water, at a fixed sea level below the
+// road's lowest point. The fence is the line `coast.fenceOffset` metres from the road's
+// centre line; nothing can cross it (see Car.collideWithFence).
 (function (ED) {
   'use strict';
 
@@ -57,8 +62,22 @@
       rise: [{ amp: 5, len: 110 }, { amp: 1.5, len: 40 }, { amp: 0.2, len: 12 }], // short climbs and dips, up to 10%
       hills: [{ amp: 9, size: 60 }, { amp: 2.2, size: 22 }, { amp: 0.35, size: 7 }], // steep, bumpy ground
     },
+    ocean: {
+      name: 'Ocean road',
+      bends: [{ amp: 30, len: 150 }, { amp: 8, len: 55 }],    // a winding coast road
+      roadHalfWidth: ROAD_HALF_WIDTH, pathOffset: 16,
+      treesPerCell: 16, clearing: 3, rockShare: 0.45,          // open land: few trees, some rocks
+      fog: [80, 280], light: 1.1,                              // bright, and you can see far out to sea
+      rise: [{ amp: 4, len: 150 }, { amp: 1.2, len: 50 }],     // up to 5% slope
+      hills: [{ amp: 5, size: 90 }, { amp: 1.2, size: 25 }],
+      // The sea's side (+1 is the driver's left), the gap from the road's edge to the
+      // fence, how wide the slope from the fence down to the sea bed is, and how deep it gets.
+      coast: { side: 1, fenceGap: 1.2, width: 32, seaDepth: 4 },
+    },
   };
-  const COURSE_ORDER = ['straight', 'semi', 'forest'];
+  const COURSE_ORDER = ['straight', 'semi', 'forest', 'ocean'];
+  const SEA_BELOW_ROAD = 3;       // metres from the road's lowest point down to sea level
+  const LAND_ABOVE_SEA = 1.5;     // inland hollows stop this far above the sea, so no lakes
   const DEFAULT_COURSE = 'semi';
 
   function createTrack(seed, courseId = DEFAULT_COURSE) {
@@ -134,11 +153,38 @@
     // Ground height in metres at any point. The car, the trees, the road and the ground
     // mesh all use this, so they always agree.
     function heightAt(x, z) {
-      const s = roadSlope(z);
-      const base = roadHeight(z + (s / Math.sqrt(1 + s * s)) * stationShift(distanceFromRoad(x, z)));
+      const s = roadSlope(z), d = distanceFromRoad(x, z);
+      const base = roadHeight(z + (s / Math.sqrt(1 + s * s)) * stationShift(d));
+      if (coast) return coastHeight(x, z, base, coast.side * d);
       const hillShare = ED.smoothstep(FLAT_SHOULDER, FLAT_SHOULDER + HILL_BLEND, distanceFromWays(x, z));
       return hillShare > 0 ? base + hillShare * hills(x, z) : base;
     }
+
+    // The ocean road: hills inland (never dipping into lakes), and on the sea side the
+    // ground drops from the fence down to the sea bed. `seaward` is the distance from the
+    // road's centre line towards the sea.
+    function coastHeight(x, z, base, seaward) {
+      if (seaward < 0) {
+        const hillShare = ED.smoothstep(FLAT_SHOULDER, FLAT_SHOULDER + HILL_BLEND, distanceFromWays(x, z));
+        return hillShare > 0 ? Math.max(base + hillShare * hills(x, z), coast.seaLevel + LAND_ABOVE_SEA) : base;
+      }
+      const drop = ED.smoothstep(coast.fenceOffset + 1, coast.fenceOffset + coast.width, seaward);
+      return base + drop * (coast.seaLevel - coast.seaDepth - base);
+    }
+
+    // 0 on grass, 1 on the sand past the fence (for colouring the ground).
+    const sandAt = (x, z) => (coast ? ED.smoothstep(coast.fenceOffset - 0.5, coast.fenceOffset + 2.5, coast.side * distanceFromRoad(x, z)) : 0);
+
+    // The coast, on the ocean road only: which side the sea is, where the fence stands and
+    // where the sea is.
+    const lowestRoad = -course.rise.reduce((sum, r) => sum + r.amp, 0);
+    const coast = course.coast && {
+      side: course.coast.side,
+      fenceOffset: roadHalfWidth + course.coast.fenceGap,
+      seaLevel: lowestRoad - SEA_BELOW_ROAD,
+      width: course.coast.width,
+      seaDepth: course.coast.seaDepth,
+    };
 
     // The steepest slope the road's waves can ever add up to.
     const maxRoadGrade = course.rise.reduce((g, r) => g + r.amp / r.len, 0);
@@ -151,6 +197,7 @@
 
     // True when no road, path or spur is within `margin` metres, so a tree may grow here.
     function isOpenGround(x, z, margin) {
+      if (coast && coast.side * distanceFromRoad(x, z) > 0) return false;   // nothing grows on the sea side
       return Math.abs(distanceFromRoad(x, z)) > roadHalfWidth + margin &&
         Math.abs(distanceFromPath(x, z)) > PATH_HALF_WIDTH + margin &&
         !onSpur(x, z, margin);
@@ -162,6 +209,7 @@
       distanceFromRoad, distanceFromPath,
       spursBetween, surfaceAt, isOpenGround,
       heightAt, roadHeight, roadGrade, maxRoadGrade,
+      coast, sandAt,
     };
   }
 

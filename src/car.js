@@ -242,6 +242,53 @@
       return crashed;
     }
 
+    // The ocean road's fence: a solid barrier along the sea side that nothing can cross,
+    // at any speed or angle. Any part of the body past it is pushed back, and the part of
+    // the vehicle's motion that went into the fence is taken away, so it scrapes along
+    // the fence (or stops, if it hit it straight on). The fence is everything past a line,
+    // not a thin wall, so even a very fast vehicle can't jump through it between frames.
+    // Returns true when it hit the fence hard.
+    collideWithFence(track) {
+      const coast = track.coast;
+      if (!coast) return false;
+      const { circles, radius } = this.spec.body;
+      let hard = false;
+      for (let pass = 0; pass < 3; pass++) {      // pushing one end out can turn the other in
+        let pushed = false;
+        for (const offset of circles) {
+          const cx = this.x + Math.sin(this.heading) * offset, cz = this.z + Math.cos(this.heading) * offset;
+          const over = coast.side * track.distanceFromRoad(cx, cz) + radius - coast.fenceOffset;
+          if (over <= 1e-9) continue;
+          pushed = true;
+          // Straight out to sea from the fence here.
+          const s = track.roadSlope(cz), n = 1 / Math.sqrt(1 + s * s);
+          const outX = coast.side * n, outZ = -coast.side * s * n;
+          this.x -= outX * over;
+          this.z -= outZ * over;
+
+          const travel = this.heading + this.slip;
+          const vx = Math.sin(travel) * this.speed, vz = Math.cos(travel) * this.speed;
+          const into = vx * outX + vz * outZ;
+          if (into <= 0) continue;
+          if (into >= FENCE_CRASH_SPEED) hard = true;
+          const ax = vx - into * outX, az = vz - into * outZ;
+          const along = Math.hypot(ax, az) * FENCE_SCRAPE;
+          if (along < 0.3) {
+            this.speed = 0;
+          } else {                                // turn to run along the fence
+            const dir = this.speed >= 0 ? 1 : -1;
+            this.heading = Math.atan2(dir * ax, dir * az);
+            this.speed = dir * along;
+          }
+          this.slip = 0;
+        }
+        if (!pushed) break;
+      }
+      if (hard) this.crashes++;
+      this.settle();
+      return hard;
+    }
+
     // Puts the car down at a spot, stopped and in neutral with the engine running.
     placeAt(x, z, heading) {
       Object.assign(this, { x, z, heading, speed: 0, slip: 0, turnRate: 0, gear: 'N', stalled: false, rpm: this.spec.idleRpm });

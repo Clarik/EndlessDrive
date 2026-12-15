@@ -14,7 +14,7 @@
   const BEND_GRIP_SHARE = 0.5;      // share of the tyres' grip it uses in a bend (4.5 m/s^2 in the car)
   const PLAN_BRAKING = 4;           // m/s^2 it plans to slow down at, before a bend
   const CREST_ACCEL = 4;            // m/s^2: slow enough over a hill top to keep weight on the wheels
-  const TOP_SPEED = { straight: 160, semi: 120, forest: 70 };  // km/h on each course (slower vehicles just go flat out)
+  const TOP_SPEED = { straight: 160, semi: 120, forest: 70, ocean: 110 };  // km/h on each course (slower vehicles just go flat out)
   const OFF_ROAD_SPEED = 25;        // km/h while getting back to the road
   const UPSHIFT_SHARE = 0.8;        // manual gearbox: change up at this share of the redline ...
   const DOWNSHIFT_SHARE = 0.29;     // ... and down when the engine drops below this share

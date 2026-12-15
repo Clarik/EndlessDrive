@@ -1,4 +1,4 @@
-// Tree placement. The world is split into square cells; each cell's trees come from a
+// Tree (and rock) placement. The world is split into square cells; each cell's trees come from a
 // seed made of its grid position, so a cell looks the same every time you come back,
 // and the forest goes on in every direction.
 (function (ED) {
@@ -20,7 +20,13 @@
       const height = 7 + rand() * 9;
       const radius = 0.25 + rand() * 0.3;    // trunk radius, also used for collisions
       const shade = rand();
-      if (track.isOpenGround(x, z, clearing + radius)) {
+      // Some courses have rocks among the trees; they block the car the same way.
+      if (track.course.rockShare && rand() < track.course.rockShare) {
+        const rockRadius = 0.5 + radius * 2;
+        if (track.isOpenGround(x, z, clearing + rockRadius)) {
+          trees.push({ x, z, height: 0.6 + shade, radius: rockRadius, shade, rock: true });
+        }
+      } else if (track.isOpenGround(x, z, clearing + radius)) {
         trees.push({ x, z, height, radius, shade });
       }
     }

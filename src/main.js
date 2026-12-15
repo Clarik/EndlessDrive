@@ -6,6 +6,7 @@
   const SEED = 20261215;
   const SKY = 0x9cc3d8;
   const CRASH_MESSAGE_TIME = 2.5;   // seconds
+  const FENCE_MESSAGE_TIME = 1.5;   // seconds
   const CAMERA_CLEARANCE = 1.2;     // the chase camera stays at least this far above the ground
   // How far behind and above the vehicle the chase camera sits comes from the vehicle.
 
@@ -38,6 +39,8 @@
 
   const camera = new THREE.PerspectiveCamera(65, 1, 0.3, 400);
   const world = new ED.World(scene, track, SEED);
+  const ocean = new ED.Ocean(scene, SEED);      // the sea and its fish, on the ocean road only
+  ocean.setTrack(track);
   const mirrors = new ED.Mirrors(renderer);
   const car = new ED.Car(ED.VEHICLES[ED.DEFAULT_VEHICLE]);
   let carModel = ED.createVehicleModel(car.spec);
@@ -93,6 +96,7 @@
     const order = ED.COURSE_ORDER;
     track = ED.createTrack(SEED, order[(order.indexOf(track.courseId) + 1) % order.length]);
     world.setTrack(track);
+    ocean.setTrack(track);
     car.ground = track;
     applyCourseLight();
     putCarOnRoad();
@@ -160,7 +164,7 @@
     camera.lookAt(cameraTarget);
   }
 
-  function messageFor(surface, sinceCrash) {
+  function messageFor(surface, sinceCrash, sinceFenceHit) {
     if (rescue.secondsLeft !== null) {
       return `Too far from the road! Turn back or you'll be put back on it in ${Math.ceil(rescue.secondsLeft)} s`;
     }
@@ -171,12 +175,14 @@
         : 'Engine stalled. Hold Shift and flick the stick to 1st (or R), then release Shift';
     }
     if (sinceCrash < CRASH_MESSAGE_TIME) return 'Crashed into a tree! Back out in R or steer away in 1st';
+    if (sinceFenceHit < FENCE_MESSAGE_TIME) return 'The fence keeps you off the beach';
     if (surface === 'grass') return 'Off road';
     return '';
   }
 
   let distance = 0;
   let sinceCrash = Infinity;
+  let sinceFenceHit = Infinity;
   let lastTime = performance.now();
 
   function frame(now) {
@@ -207,11 +213,17 @@
       sinceCrash = 0;
       autopilot.noteCrash();
     }
+    if (car.collideWithFence(track)) {     // every frame, so nothing gets past it
+      sinceFenceHit = 0;
+      autopilot.noteCrash();
+    }
     sinceCrash += dt;
+    sinceFenceHit += dt;
     distance += car.speedKmh / 3.6 * dt;
 
     if (rescue.update(dt, track.distanceFromRoad(car.x, car.z))) putCarOnRoad();
 
+    ocean.update(dt, car);
     carModel.userData.sync(car);
     placeCamera(dt);
 
@@ -220,7 +232,7 @@
     renderer.render(scene, camera);
     mirrors.drawOverlay();
 
-    hud.update({ car, gearbox, wheel, shifter, distance, handbrake: pedals.handbrake, selfDriving: autopilot.active, message: messageFor(surface, sinceCrash) });
+    hud.update({ car, gearbox, wheel, shifter, distance, handbrake: pedals.handbrake, selfDriving: autopilot.active, message: messageFor(surface, sinceCrash, sinceFenceHit) });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

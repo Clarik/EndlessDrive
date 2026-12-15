@@ -1,4 +1,5 @@
-// Builds the visible world around the car: hilly ground, road, dirt path and forest.
+// Builds the visible world around the car: hilly ground, road, dirt path and forest
+// (and on the ocean road the sea fence, sand and rocks; the water and fish are in ocean.js).
 // Pieces are made as the car approaches and thrown away behind it, in every direction.
 // Every height comes from track.heightAt, the same function the car stands on.
 (function (ED) {
@@ -8,6 +9,9 @@
   const GROUND_VIEW_CELLS = 4;    // ground reaches a little further, past the fog
   const GROUND_STEP = 2.5;        // metres between ground mesh points
   const ROAD_Y = 0.05, LINE_Y = 0.08, DIRT_Y = 0.04;   // lifted just above the ground
+  const FENCE_POST_GAP = 2.5;     // metres between the sea fence's posts
+  const FENCE_RAILS = [[0.45, 0.8], [0.95, 1.05]];     // bottom and top of each rail, above the ground
+  const GRASS = [0x3f / 255, 0x6b / 255, 0x2e / 255], SAND = [0xd8 / 255, 0xc4 / 255, 0x8f / 255];
 
   // Adds two triangles for a flat quad, ordered so the face points up.
   function pushQuad(out, a, b, c, d) {
@@ -36,6 +40,24 @@
     }
   }
 
+  // An upright band that follows a curve, from `bottom` to `top` metres above the ground
+  // (for the fence rails).
+  function pushBand(out, centreX, slope, z0, z1, offset, heightAt, bottom, top) {
+    const steps = Math.max(1, Math.ceil((z1 - z0) / 2));
+    let prev = null;
+    for (let i = 0; i <= steps; i++) {
+      const z = z0 + ((z1 - z0) * i) / steps;
+      const s = slope(z), n = 1 / Math.sqrt(1 + s * s);
+      const x = centreX(z) + n * offset, zz = z - s * n * offset;
+      const g = heightAt(x, zz);
+      const low = [x, g + bottom, zz], high = [x, g + top, zz];
+      if (prev) {
+        for (const p of [prev.low, low, high, prev.low, high, prev.high]) out.push(p[0], p[1], p[2]);
+      }
+      prev = { low, high };
+    }
+  }
+
   function stripMesh(positions, material) {
     const THREE = globalThis.THREE;
     const geometry = new THREE.BufferGeometry();
@@ -46,7 +68,7 @@
 
   // One square cell of hilly ground: a grid of points at the ground height, with
   // normals from the slope so the hills are lit and shaded.
-  function groundMesh(track, cellX, cellZ, material) {
+  function groundMesh(track, cellX, cellZ, material, sandy) {
     const THREE = globalThis.THREE;
     const n = Math.round(ED.CELL_SIZE / GROUND_STEP);
     const x0 = cellX * ED.CELL_SIZE, z0 = cellZ * ED.CELL_SIZE;
@@ -57,6 +79,7 @@
     }
     const count = (n + 1) * (n + 1);
     const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3);
+    const colours = sandy ? new Float32Array(count * 3) : null;   // the ocean road: grass, then sand
     for (let j = 0; j <= n; j++) {
       for (let i = 0; i <= n; i++) {
         const k = j * (n + 1) + i, at = (j + 1) * side + (i + 1);
@@ -64,6 +87,10 @@
         const sx = (h[at + 1] - h[at - 1]) / (2 * GROUND_STEP), sz = (h[at + side] - h[at - side]) / (2 * GROUND_STEP);
         const len = Math.sqrt(sx * sx + 1 + sz * sz);
         normals.set([-sx / len, 1 / len, -sz / len], k * 3);
+        if (colours) {
+          const sand = track.sandAt(x0 + i * GROUND_STEP, z0 + j * GROUND_STEP);
+          colours.set(GRASS.map((g, c) => g + (SAND[c] - g) * sand), k * 3);
+        }
       }
     }
     const index = [];
@@ -76,6 +103,7 @@
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    if (colours) geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
     geometry.setIndex(index);
     geometry.computeBoundingSphere();
     return new THREE.Mesh(geometry, material);
@@ -95,6 +123,9 @@
       const onTop = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
       this.materials = {
         grass: new THREE.MeshLambertMaterial({ color: 0x3f6b2e }),
+        coastGround: new THREE.MeshLambertMaterial({ vertexColors: true }),
+        fence: new THREE.MeshLambertMaterial({ color: 0xb9c0c6, side: THREE.DoubleSide }),
+        rock: new THREE.MeshLambertMaterial({ color: 0xffffff }),
         asphalt: new THREE.MeshLambertMaterial({ color: 0x3a3b3e, ...onTop }),
         paint: new THREE.MeshLambertMaterial({ color: 0xe8e4d4, ...onTop }),
         dirt: new THREE.MeshLambertMaterial({ color: 0x8a6a45, ...onTop }),
@@ -103,6 +134,8 @@
       };
       this.trunkGeometry = new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, 0.5, 0);
       this.crownGeometry = new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0);
+      this.rockGeometry = new THREE.DodecahedronGeometry(1, 0);
+      this.postGeometry = new THREE.BoxGeometry(0.12, 1.15, 0.12).translate(0, 0.45, 0);
     }
 
     // Swaps in a new course: every road piece and tree is rebuilt on the next update.
@@ -123,7 +156,8 @@
         for (let x = cx - GROUND_VIEW_CELLS; x <= cx + GROUND_VIEW_CELLS; x++) {
           const key = x + ',' + z;
           if (!this.groundCells.has(key)) {
-            const mesh = groundMesh(this.track, x, z, this.materials.grass);
+            const sandy = Boolean(this.track.coast);
+            const mesh = groundMesh(this.track, x, z, sandy ? this.materials.coastGround : this.materials.grass, sandy);
             this.scene.add(mesh);
             this.groundCells.set(key, mesh);
           }
@@ -197,14 +231,49 @@
 
       const group = new THREE.Group();
       group.add(stripMesh(road, m.asphalt), stripMesh(paint, m.paint), stripMesh(dirt, m.dirt));
+      if (t.coast) group.add(...this.buildFence(z0, z1));
       this.scene.add(group);
       return group;
     }
 
+    // The sea fence along one piece of road: posts and two rails.
+    buildFence(z0, z1) {
+      const THREE = globalThis.THREE;
+      const t = this.track, offset = t.coast.side * t.coast.fenceOffset;
+      const rails = [];
+      for (const [bottom, top] of FENCE_RAILS) pushBand(rails, t.roadX, t.roadSlope, z0, z1, offset, t.heightAt, bottom, top);
+      const railMesh = stripMesh(rails, this.materials.fence);
+
+      const count = Math.round((z1 - z0) / FENCE_POST_GAP);
+      const posts = new THREE.InstancedMesh(this.postGeometry, this.materials.fence, count);
+      const matrix = new THREE.Matrix4();
+      for (let i = 0; i < count; i++) {
+        const z = z0 + i * FENCE_POST_GAP;
+        const s = t.roadSlope(z), n = 1 / Math.sqrt(1 + s * s);
+        const x = t.roadX(z) + n * offset, zz = z - s * n * offset;
+        posts.setMatrixAt(i, matrix.makeTranslation(x, t.heightAt(x, zz), zz));
+      }
+      posts.computeBoundingSphere();
+      return [railMesh, posts];
+    }
+
     buildTreeCell(cellX, cellZ) {
       const THREE = globalThis.THREE;
-      const trees = ED.treesForCell(this.track, this.seed, cellX, cellZ);
+      const items = ED.treesForCell(this.track, this.seed, cellX, cellZ);
+      const trees = items.filter(item => !item.rock), rocks = items.filter(item => item.rock);
       const group = new THREE.Group();
+      if (rocks.length > 0) {
+        const mesh = new THREE.InstancedMesh(this.rockGeometry, this.materials.rock, rocks.length);
+        const matrix = new THREE.Matrix4(), colour = new THREE.Color();
+        rocks.forEach((rock, i) => {
+          matrix.makeScale(rock.radius, rock.height, rock.radius * 0.9)
+            .setPosition(rock.x, this.track.heightAt(rock.x, rock.z) + rock.height * 0.3, rock.z);
+          mesh.setMatrixAt(i, matrix);
+          mesh.setColorAt(i, colour.setHSL(0.08, 0.08, 0.38 + rock.shade * 0.15));
+        });
+        mesh.computeBoundingSphere();
+        group.add(mesh);
+      }
       if (trees.length > 0) {
         const trunks = new THREE.InstancedMesh(this.trunkGeometry, this.materials.trunk, trees.length);
         const crowns = new THREE.InstancedMesh(this.crownGeometry, this.materials.leaves, trees.length);
@@ -224,7 +293,7 @@
         group.add(trunks, crowns);
       }
       this.scene.add(group);
-      return { trees, group };
+      return { trees: items, group };
     }
 
     dispose(group) {
