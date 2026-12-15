@@ -44,7 +44,7 @@
         mouseSteering ? ['Hold mouse + drag', 'steer'] : ['A / D', 'steer'],
         ...gears,
         ['W / S', 'gas / brake'],
-        ['Space', 'handbrake'],
+        ['Space', 'handbrake (slides the rear at speed)'],
         ['M', 'switch mode'],
         ['T', gearbox.automatic ? 'manual gearbox' : 'automatic gearbox'],
         ['C', 'camera'],

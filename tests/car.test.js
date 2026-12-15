@@ -51,7 +51,7 @@ test('reverse goes backwards', () => {
 test('the handbrake stops the car and holds it', () => {
   const car = new ED.Car();
   car.speed = 15;
-  drive(car, 4, { handbrake: true });
+  drive(car, 6, { handbrake: true });
   assert.strictEqual(car.speed, 0);
 });
 
@@ -132,4 +132,43 @@ test('steering far past the grip limit scrubs off speed', () => {
     return car.speed;
   };
   assert.ok(run(400) < run(0) - 3);
+});
+
+test('a handbrake turn swings the car round further than a normal turn at the same speed', () => {
+  const turn = handbrake => {
+    const car = new ED.Car();
+    car.setGear('3');
+    car.speed = 60 / 3.6;
+    drive(car, 1, { wheelAngle: 90, handbrake });
+    return { yaw: -car.heading, slip: car.slip, car };
+  };
+  const normal = turn(false), handbrake = turn(true);
+  assert.ok(handbrake.yaw > normal.yaw * 1.5, `yaw: normal ${normal.yaw.toFixed(2)}, handbrake ${handbrake.yaw.toFixed(2)} rad`);
+  assert.ok(Math.abs(handbrake.slip) > 0.2, 'the car is sliding, pointing further round than it travels');
+  assert.strictEqual(normal.slip, 0);
+
+  drive(handbrake.car, 3, { wheelAngle: 0 });   // let go of Space: the rear grips again
+  assert.ok(Math.abs(handbrake.car.slip) < 0.02);
+});
+
+test('the handbrake alone keeps the car straight, and brakes less than the brake', () => {
+  const stopFrom = controls => {
+    const car = new ED.Car();
+    car.speed = 20;
+    drive(car, 1, controls);
+    return car;
+  };
+  const handbrake = stopFrom({ handbrake: true }), brake = stopFrom({ brake: 1 });
+  assert.ok(Math.abs(handbrake.heading) < 1e-9 && handbrake.slip === 0);
+  assert.ok(handbrake.speed < 20 && handbrake.speed > brake.speed);
+});
+
+test('the handbrake holds a stopped car, even with gas in 1st', () => {
+  const car = new ED.Car();
+  car.setGear('1');
+  drive(car, 2, { throttle: 1, handbrake: true });
+  assert.strictEqual(car.speed, 0);
+  assert.ok(!car.stalled);
+  drive(car, 1, { throttle: 1 });
+  assert.ok(car.speed > 1, 'drives off once Space is let go');
 });

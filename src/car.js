@@ -19,7 +19,16 @@
   const ENGINE_BRAKE_TORQUE = 40;       // Nm at the redline with the throttle shut
 
   const BRAKE_FORCE = 11000;            // N
-  const HANDBRAKE_FORCE = 7000;         // N
+  // The handbrake locks only the rear wheels. It brakes less than S, and at speed the
+  // back loses its grip and swings out, so steering with it held whips the car round.
+  const HANDBRAKE_FORCE = 4000;         // N
+  const HANDBRAKE_HOLD_SPEED = 1;       // m/s; slower than this, the handbrake holds the car still
+  const HANDBRAKE_SLIDE_SPEED = 3;      // m/s; faster than this, the rear slides
+  const HANDBRAKE_YAW_GAIN = 2.2;       // the body turns this much more than the front wheels steer ...
+  const HANDBRAKE_PATH_SHARE = 0.6;     // ... while the car's path turns only this much
+  const SLIP_RECOVERY = 0.5;            // seconds for a slide to shrink to a third once Space is let go
+  const SLIP_SCRUB = 6;                 // m/s^2 lost when the car travels fully sideways
+  const MAX_SLIP = 1.2;                 // radians between where the car points and where it goes
   const AIR_DRAG = 0.42;                // N per (m/s)^2
   const GRAVITY = 9.81;
 
@@ -73,6 +82,7 @@
       this.stalled = false;
       this.wheelSteer = 0;          // tyre angle in radians, positive is right
       this.wheelSpin = 0;           // radians, for drawing the wheels
+      this.slip = 0;                // radians; the car travels towards heading + slip
       this.crashes = 0;
     }
 
@@ -132,6 +142,7 @@
           controls.brake * BRAKE_FORCE +
           (controls.handbrake ? HANDBRAKE_FORCE : 0)) / MASS;
       this.speed = moveTowardsZero(this.speed, slowing * dt);
+      if (controls.handbrake && Math.abs(this.speed) < HANDBRAKE_HOLD_SPEED) this.speed = 0;
 
       // Steering, with understeer when the ground can't give enough grip.
       this.wheelSteer = (controls.wheelAngle / STEERING_RATIO) * (Math.PI / 180);
@@ -143,10 +154,23 @@
         turnRate = Math.sign(turnRate) * (maxTurnRate + excess * SLIDE_TURN_SHARE);
         this.speed = moveTowardsZero(this.speed, SLIDE_DECEL * Math.min(1, excess / maxTurnRate) * dt);
       }
-      this.heading -= turnRate * dt;   // a right turn lowers the heading
 
-      this.x += Math.sin(this.heading) * this.speed * dt;
-      this.z += Math.cos(this.heading) * this.speed * dt;
+      // Handbrake at speed: the body swings round further than the path turns, and the
+      // difference is the slide. Let go and the rear grips again.
+      let pathTurnRate = turnRate;
+      if (controls.handbrake && Math.abs(this.speed) > HANDBRAKE_SLIDE_SPEED) {
+        pathTurnRate = turnRate * HANDBRAKE_PATH_SHARE;
+        turnRate *= HANDBRAKE_YAW_GAIN;
+      } else {
+        this.slip *= Math.exp(-dt / SLIP_RECOVERY);
+      }
+      this.heading -= turnRate * dt;   // a right turn lowers the heading
+      this.slip = Math.max(-MAX_SLIP, Math.min(MAX_SLIP, this.slip + (turnRate - pathTurnRate) * dt));
+      this.speed = moveTowardsZero(this.speed, SLIP_SCRUB * Math.abs(Math.sin(this.slip)) * dt);
+
+      const travel = this.heading + this.slip;
+      this.x += Math.sin(travel) * this.speed * dt;
+      this.z += Math.cos(travel) * this.speed * dt;
       this.wheelSpin += (this.speed / WHEEL_RADIUS) * dt;
     }
 
@@ -184,7 +208,7 @@
 
     // Puts the car down at a spot, stopped and in neutral with the engine running.
     placeAt(x, z, heading) {
-      Object.assign(this, { x, z, heading, speed: 0, gear: 'N', stalled: false, rpm: IDLE_RPM });
+      Object.assign(this, { x, z, heading, speed: 0, slip: 0, gear: 'N', stalled: false, rpm: IDLE_RPM });
     }
   }
 
