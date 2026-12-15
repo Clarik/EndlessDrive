@@ -1,16 +1,98 @@
-// Keyboard and mouse.
-//   Mouse button held + drag left/right : turn the steering wheel
-//   Shift held + move the mouse        : move the gear stick; release Shift to engage
-//   W / Up : throttle    S / Down : brake    Space : handbrake
-//   C : change camera    H : show or hide the controls hint
+// Keyboard and mouse, in two control modes (M switches between them):
+//
+//   Mode 1, mouse steering : hold the left mouse button and drag to turn the wheel;
+//                            E shifts up and Q shifts down (R, N, 1-5).
+//   Mode 2, key steering   : A and D (or Left and Right) turn the wheel; hold Shift and
+//                            flick the mouse through the H gate, release Shift to engage.
+//
+// In both modes: W / Up gas, S / Down brake, Space handbrake, C camera, H controls hint.
 // Clicking the game locks and hides the mouse pointer (Esc frees it), so the mouse can
 // keep moving without ever reaching the edge of the screen. If the browser refuses the
 // lock, the normal pointer is used instead.
 (function (ED) {
   'use strict';
 
-  function setupInput({ wheel, shifter, lockTarget, onGearChosen, onToggleView, onToggleHelp, onLockChange }) {
-    const keys = new Set();
+  const MOUSE_STEERING = 1;
+  const KEY_STEERING = 2;
+  const MODE_NAMES = {
+    [MOUSE_STEERING]: 'Mode 1: mouse steers, E/Q change gear',
+    [KEY_STEERING]: 'Mode 2: A/D steer, Shift + mouse change gear',
+  };
+  const KEYS_KEPT_FROM_PAGE = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+
+  const isShift = code => code === 'ShiftLeft' || code === 'ShiftRight';
+
+  // The controls themselves, without any browser events, so they can be tested.
+  class Controls {
+    constructor({ wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onModeChange }) {
+      Object.assign(this, { wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onModeChange });
+      this.mode = MOUSE_STEERING;
+      this.keys = new Set();
+    }
+
+    get modeName() { return MODE_NAMES[this.mode]; }
+
+    setMode(mode) {
+      this.mode = mode;
+      this.wheel.release();
+      this.shifter.reset();         // a gear change half way through is dropped
+      if (this.onModeChange) this.onModeChange(mode);
+    }
+
+    keyDown(code, repeat = false) {
+      if (isShift(code)) {
+        if (this.mode === KEY_STEERING && !this.shifter.held) this.shifter.grab();
+        return;
+      }
+      this.keys.add(code);
+      if (repeat) return;
+      if (code === 'KeyM') this.setMode(this.mode === MOUSE_STEERING ? KEY_STEERING : MOUSE_STEERING);
+      if (code === 'KeyC') this.onToggleView();
+      if (code === 'KeyH') this.onToggleHelp();
+      if (this.mode === MOUSE_STEERING && code === 'KeyE') this.onGearStep(1);
+      if (this.mode === MOUSE_STEERING && code === 'KeyQ') this.onGearStep(-1);
+    }
+
+    keyUp(code) {
+      if (isShift(code)) {
+        if (this.shifter.held) this.onGearChosen(this.shifter.release());
+        return;
+      }
+      this.keys.delete(code);
+    }
+
+    buttonDown() { if (this.mode === MOUSE_STEERING) this.wheel.grab(); }
+    buttonUp() { if (this.mode === MOUSE_STEERING) this.wheel.release(); }
+
+    // dx, dy: mouse movement in pixels since the last event.
+    mouseMove(dx, dy) {
+      if (this.mode === MOUSE_STEERING) this.wheel.drag(dx);
+      else this.shifter.move(dx, dy);
+    }
+
+    // Called every frame: A and D turn the wheel in mode 2.
+    update(dt) {
+      if (this.mode !== KEY_STEERING) return;
+      const direction = (this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0);
+      this.wheel.steerWithKeys(direction, dt);
+    }
+
+    // Lets go of everything, for when the window loses focus.
+    releaseAll() {
+      this.keys.clear();
+      this.wheel.release();
+      if (this.shifter.held) this.onGearChosen(this.shifter.release());
+    }
+
+    down(...codes) { return codes.some(c => this.keys.has(c)); }
+    get throttle() { return this.down('KeyW', 'ArrowUp') ? 1 : 0; }
+    get brake() { return this.down('KeyS', 'ArrowDown') ? 1 : 0; }
+    get handbrake() { return this.down('Space'); }
+  }
+
+  // Connects the controls to the page's keyboard, mouse and pointer lock.
+  function setupInput({ lockTarget, onLockChange, ...options }) {
+    const controls = new Controls(options);
     let lastX = null, lastY = null;
     const locked = () => document.pointerLockElement === lockTarget;
 
@@ -28,64 +110,34 @@
     document.addEventListener('pointerlockerror', () => onLockChange(false));
 
     window.addEventListener('keydown', e => {
-      if (e.key === 'Shift') {
-        if (!shifter.held) {
-          wheel.release();            // the hand leaves the wheel for the gear stick
-          shifter.grab();
-        }
-        return;
-      }
-      if (e.repeat) { keys.add(e.code); return; }
-      if (e.code === 'KeyC') onToggleView();
-      if (e.code === 'KeyH') onToggleHelp();
-      if (['ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
-      keys.add(e.code);
+      if (KEYS_KEPT_FROM_PAGE.includes(e.code)) e.preventDefault();
+      controls.keyDown(e.code, e.repeat);
     });
-
-    window.addEventListener('keyup', e => {
-      if (e.key === 'Shift') {
-        if (shifter.held) onGearChosen(shifter.release());
-        return;
-      }
-      keys.delete(e.code);
-    });
+    window.addEventListener('keyup', e => controls.keyUp(e.code));
 
     window.addEventListener('mousedown', e => {
       if (e.button !== 0 || e.target.closest('button')) return;
       e.preventDefault();
       requestLock();
-      if (!shifter.held) wheel.grab();
+      controls.buttonDown();
     });
+    window.addEventListener('mouseup', e => { if (e.button === 0) controls.buttonUp(); });
 
     window.addEventListener('mousemove', e => {
       let dx = 0, dy = 0;
       if (locked()) {
         dx = e.movementX; dy = e.movementY;
-      } else if (lastX !== null) {
-        dx = e.clientX - lastX; dy = e.clientY - lastY;
+      } else {
+        if (lastX !== null) { dx = e.clientX - lastX; dy = e.clientY - lastY; }
+        lastX = e.clientX; lastY = e.clientY;
       }
-      if (!locked()) { lastX = e.clientX; lastY = e.clientY; }
-      if (shifter.held) shifter.move(dx, dy);
-      else wheel.drag(dx);
+      controls.mouseMove(dx, dy);
     });
 
-    window.addEventListener('mouseup', e => { if (e.button === 0) wheel.release(); });
     window.addEventListener('contextmenu', e => e.preventDefault());
-
-    // If the window loses focus, let go of everything so nothing stays stuck down.
-    window.addEventListener('blur', () => {
-      keys.clear();
-      wheel.release();
-      if (shifter.held) onGearChosen(shifter.release());
-    });
-
-    const down = (...codes) => codes.some(c => keys.has(c));
-    return {
-      get throttle() { return down('KeyW', 'ArrowUp') ? 1 : 0; },
-      get brake() { return down('KeyS', 'ArrowDown') ? 1 : 0; },
-      get handbrake() { return down('Space'); },
-    };
+    window.addEventListener('blur', () => controls.releaseAll());
+    return controls;
   }
 
-  ED.setupInput = setupInput;
+  Object.assign(ED, { Controls, setupInput, MOUSE_STEERING, KEY_STEERING });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

@@ -29,6 +29,7 @@
   scene.add(carModel);
 
   const car = new ED.Car();
+  const gearbox = new ED.Gearbox(car);
   const wheel = new ED.SteeringWheel();
   const shifter = new ED.Shifter();
   const rescue = new ED.RoadRescue();
@@ -43,7 +44,9 @@
     wheel, shifter,
     lockTarget: renderer.domElement,
     onLockChange: locked => hud.setPointerLocked(locked),
-    onGearChosen: gear => car.setGear(gear),
+    onGearChosen: gear => gearbox.choose(gear),
+    onGearStep: direction => gearbox.step(direction),
+    onModeChange: () => hud.showControls(controls),
     onToggleView: () => { cockpitView = !cockpitView; },
     onToggleHelp: () => hud.toggleHelp(),
   });
@@ -55,6 +58,7 @@
     camera.updateProjectionMatrix();
     mirrors.layout(w, h);
   }
+  hud.showControls(controls);
   window.addEventListener('resize', resize);
   resize();
 
@@ -79,7 +83,11 @@
     if (rescue.secondsLeft !== null) {
       return `Too far from the road! Turn back or you'll be put back on it in ${Math.ceil(rescue.secondsLeft)} s`;
     }
-    if (car.stalled) return 'Engine stalled. Hold Shift and move the stick to 1st (or R), then release Shift';
+    if (car.stalled) {
+      return controls.mode === ED.MOUSE_STEERING
+        ? 'Engine stalled. Press Q until you are in 1st (or N or R)'
+        : 'Engine stalled. Hold Shift and flick the stick to 1st (or R), then release Shift';
+    }
     if (sinceCrash < CRASH_MESSAGE_TIME) return 'Crashed into a tree! Back out in R or steer away in 1st';
     if (surface === 'grass') return 'Off road';
     return '';
@@ -93,6 +101,7 @@
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
+    controls.update(dt);
     wheel.update(dt);
     const surface = track.surfaceAt(car.x, car.z);
     car.update(dt, {
@@ -124,7 +133,7 @@
     renderer.render(scene, camera);
     mirrors.drawOverlay();
 
-    hud.update({ car, wheel, shifter, distance, handbrake: controls.handbrake, message: messageFor(surface, sinceCrash) });
+    hud.update({ car, gearbox, wheel, shifter, distance, handbrake: controls.handbrake, message: messageFor(surface, sinceCrash) });
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

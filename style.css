@@ -13,15 +13,22 @@ kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4
 #lock-note.hidden { display: none; }
 
 #help { position: fixed; top: 218px; left: 16px; width: 340px; padding: 4px 16px 12px;
+  max-height: calc(100vh - 440px); min-height: 120px; overflow-y: auto;
   background: rgba(0, 0, 0, 0.6); border-radius: 8px; font-size: 14px; line-height: 1.45; }
 #help.hidden { display: none; }
 #help h2 { font-size: 16px; margin: 10px 0 4px; }
+#help h3 { font-size: 14px; margin: 10px 0 2px; color: #aaa; }
+#help h3.active { color: #e8b23a; }
+#help p.first { margin: 0; color: #f2f2f2; }
 #help ul { padding-left: 18px; margin: 0; }
 #help li { margin: 4px 0; }
 #help p { margin: 8px 0 0; color: #ccc; }
 #help-button { position: fixed; top: 182px; left: 16px; padding: 6px 12px; border: 0; border-radius: 6px;
   background: rgba(0, 0, 0, 0.6); color: #f2f2f2; font-size: 13px; cursor: pointer; }
 #help-button:hover { background: rgba(40, 40, 40, 0.8); }
+
+#mode { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); padding: 4px 12px;
+  border-radius: 6px; background: rgba(0, 0, 0, 0.55); font-size: 13px; color: #ddd; white-space: nowrap; }
 
 #dash { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex;
   align-items: center; gap: 18px; padding: 10px 20px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); }

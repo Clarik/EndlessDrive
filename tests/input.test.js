@@ -1,0 +1,130 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const ED = require('./load');
+
+function setup() {
+  const wheel = new ED.SteeringWheel();
+  const shifter = new ED.Shifter();
+  const log = { gears: [], steps: [], modes: [], views: 0, helps: 0 };
+  const controls = new ED.Controls({
+    wheel, shifter,
+    onGearChosen: g => log.gears.push(g),
+    onGearStep: d => log.steps.push(d),
+    onToggleView: () => log.views++,
+    onToggleHelp: () => log.helps++,
+    onModeChange: m => log.modes.push(m),
+  });
+  return { wheel, shifter, controls, log };
+}
+
+const frames = (controls, wheel, seconds) => {
+  for (let t = 0; t < seconds; t += 1 / 60) { controls.update(1 / 60); wheel.update(1 / 60); }
+};
+
+test('starts in mode 1, and M switches back and forth', () => {
+  const { controls, log } = setup();
+  assert.strictEqual(controls.mode, ED.MOUSE_STEERING);
+  controls.keyDown('KeyM'); controls.keyUp('KeyM');
+  assert.strictEqual(controls.mode, ED.KEY_STEERING);
+  controls.keyDown('KeyM'); controls.keyUp('KeyM');
+  assert.strictEqual(controls.mode, ED.MOUSE_STEERING);
+  assert.deepStrictEqual(log.modes, [2, 1]);
+  assert.match(controls.modeName, /Mode 1/);
+});
+
+test('mode 1: the mouse steers while the button is held; E and Q change gear', () => {
+  const { controls, wheel, log } = setup();
+  controls.mouseMove(50, 0);
+  assert.strictEqual(wheel.angle, 0, 'no button, no steering');
+  controls.buttonDown();
+  controls.mouseMove(50, 0);
+  assert.ok(wheel.angle > 0);
+  controls.buttonUp();
+  controls.keyDown('KeyE'); controls.keyUp('KeyE');
+  controls.keyDown('KeyE', true);                    // a held key repeating does not shift again
+  controls.keyDown('KeyQ'); controls.keyUp('KeyQ');
+  assert.deepStrictEqual(log.steps, [1, -1]);
+});
+
+test('mode 1: A, D and Shift do nothing', () => {
+  const { controls, wheel, shifter, log } = setup();
+  controls.keyDown('KeyD');
+  frames(controls, wheel, 0.5);
+  assert.strictEqual(wheel.angle, 0);
+  controls.keyDown('ShiftLeft');
+  controls.mouseMove(-40, -40);
+  controls.keyUp('ShiftLeft');
+  assert.strictEqual(shifter.held, false);
+  assert.deepStrictEqual(log.gears, []);
+});
+
+test('mode 2: D steers right, and letting go eases the wheel back to centre', () => {
+  const { controls, wheel } = setup();
+  controls.setMode(ED.KEY_STEERING);
+  controls.keyDown('KeyD');
+  frames(controls, wheel, 0.4);
+  const turned = wheel.angle;
+  assert.ok(turned > 100);
+  controls.keyUp('KeyD');
+  frames(controls, wheel, 0.5);
+  assert.ok(wheel.angle > 0 && wheel.angle < turned);
+  frames(controls, wheel, 5);
+  assert.strictEqual(wheel.angle, 0);
+});
+
+test('mode 2: A and the left arrow steer left; the mouse button does not steer', () => {
+  const { controls, wheel } = setup();
+  controls.setMode(ED.KEY_STEERING);
+  controls.buttonDown();
+  controls.mouseMove(80, 0);
+  assert.strictEqual(wheel.angle, 0);
+  controls.buttonUp();
+  controls.keyDown('ArrowLeft');
+  frames(controls, wheel, 0.2);
+  assert.ok(wheel.angle < 0);
+});
+
+test('mode 2: hold Shift, flick, release Shift picks the gear; E does nothing', () => {
+  const { controls, shifter, log } = setup();
+  controls.setMode(ED.KEY_STEERING);
+  controls.keyDown('ShiftLeft');
+  controls.keyDown('ShiftLeft', true);
+  for (let i = 0; i < 5; i++) controls.mouseMove(-8, -8);
+  controls.keyUp('ShiftLeft');
+  controls.keyDown('ShiftRight');
+  for (let i = 0; i < 5; i++) controls.mouseMove(-8, 8);
+  controls.keyUp('ShiftRight');
+  controls.keyDown('KeyE');
+  assert.deepStrictEqual(log.gears, ['1', '2']);
+  assert.deepStrictEqual(log.steps, []);
+  assert.deepStrictEqual(shifter.stick, { x: 0, y: 0 });
+});
+
+test('switching mode in the middle of a gear change drops it', () => {
+  const { controls, shifter, log } = setup();
+  controls.setMode(ED.KEY_STEERING);
+  controls.keyDown('ShiftLeft');
+  controls.mouseMove(0, -40);
+  controls.keyDown('KeyM');
+  controls.keyUp('ShiftLeft');
+  assert.strictEqual(shifter.held, false);
+  assert.deepStrictEqual(log.gears, []);
+});
+
+test('no key is bound twice', () => {
+  const { controls, log } = setup();
+  for (const code of ['KeyW', 'KeyS', 'Space', 'KeyA', 'KeyD']) controls.keyDown(code);
+  assert.deepStrictEqual([log.steps, log.modes, log.views, log.helps], [[], [], 0, 0]);
+  assert.strictEqual(controls.throttle, 1);
+  assert.strictEqual(controls.brake, 1);
+  assert.strictEqual(controls.handbrake, true);
+  controls.keyDown('KeyC'); controls.keyDown('KeyH');
+  assert.deepStrictEqual([log.views, log.helps, log.modes.length], [1, 1, 0]);
+});
+
+test('losing focus lets go of every key', () => {
+  const { controls } = setup();
+  controls.keyDown('KeyW');
+  controls.releaseAll();
+  assert.strictEqual(controls.throttle, 0);
+});

@@ -12,7 +12,8 @@
         speed: $('speed'), gear: $('gear'), rpmBar: $('rpm-bar'), rpmText: $('rpm-text'),
         distance: $('distance'), handbrake: $('handbrake'), message: $('message'),
         wheel: $('wheel-turn'), shifter: $('shifter'), knob: $('stick-knob'),
-        help: $('help'), helpButton: $('help-button'), lockNote: $('lock-note'),
+        help: $('help'), helpButton: $('help-button'), lockNote: $('lock-note'), mode: $('mode'),
+        helpModes: { [ED.MOUSE_STEERING]: $('help-mode-1'), [ED.KEY_STEERING]: $('help-mode-2') },
       };
       this.gearLabels = {};
       for (const slot of ED.GATE) this.gearLabels[slot.gear] = $('gate-' + slot.gear);
@@ -27,14 +28,22 @@
       this.el.helpButton.textContent = hidden ? 'Show controls (H)' : 'Hide controls (H)';
     }
 
+    // Shows which control mode is in use, on the dashboard and in the hint.
+    showControls(controls) {
+      this.el.mode.textContent = controls.modeName + '   (M to switch)';
+      for (const [mode, heading] of Object.entries(this.el.helpModes)) {
+        heading.classList.toggle('active', Number(mode) === controls.mode);
+      }
+    }
+
     setPointerLocked(locked) {
       this.el.lockNote.classList.toggle('hidden', locked);
     }
 
-    update({ car, wheel, shifter, distance, handbrake, message }) {
+    update({ car, gearbox, wheel, shifter, distance, handbrake, message }) {
       const e = this.el;
       e.speed.textContent = Math.round(car.speedKmh);
-      e.gear.textContent = car.gear;
+      e.gear.textContent = gearbox.label;
       e.gear.classList.toggle('stalled', car.stalled);
       e.rpmBar.style.width = Math.min(100, (car.rpm / ED.REDLINE_RPM) * 100) + '%';
       e.rpmBar.classList.toggle('redline', car.rpm > ED.REDLINE_RPM * 0.9);
