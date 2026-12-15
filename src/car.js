@@ -1,0 +1,178 @@
+// Car physics: engine, gearbox with an automatic clutch, brakes and steering.
+// A simple "bicycle" model: one speed along the car's heading, and a turn rate
+// from the front wheel angle, limited by how much grip the ground gives.
+(function (ED) {
+  'use strict';
+
+  const GEAR_RATIOS = { R: -3.3, N: 0, 1: 3.6, 2: 2.2, 3: 1.5, 4: 1.12, 5: 0.87 };
+  const LAUNCH_GEARS = ['1', 'R'];      // the only gears the car can pull away in
+  const FINAL_DRIVE = 3.9;
+  const WHEEL_RADIUS = 0.32;            // metres
+  const MASS = 1250;                    // kg
+  const WHEELBASE = 2.6;                // metres
+  const STEERING_RATIO = 15;            // 450 degrees at the wheel = 30 degrees at the tyres
+
+  const IDLE_RPM = 850;
+  const REDLINE_RPM = 6500;
+  const LUG_RPM = 700;                  // below this a gear other than 1st or R can't pull
+  const PEAK_TORQUE = 190;              // Nm
+  const ENGINE_BRAKE_TORQUE = 40;       // Nm at the redline with the throttle shut
+
+  const BRAKE_FORCE = 11000;            // N
+  const HANDBRAKE_FORCE = 7000;         // N
+  const AIR_DRAG = 0.42;                // N per (m/s)^2
+  const GRAVITY = 9.81;
+
+  const SURFACES = {                    // rolling resistance and grip (max sideways m/s^2)
+    road: { rolling: 0.015, grip: 9 },
+    dirt: { rolling: 0.05, grip: 6 },
+    grass: { rolling: 0.12, grip: 4.5 },
+  };
+
+  // The body is two circles, one over each axle, for bumping into trees.
+  const BODY_CIRCLES = [1.25, -1.25];   // metres ahead of the car's centre
+  const BODY_RADIUS = 0.95;
+  const CRASH_SPEED = 2;                // m/s; hitting a tree faster than this is a crash
+
+  const RPM_PER_RAD_S = 60 / (2 * Math.PI);
+
+  function engineTorque(rpm) {
+    if (rpm <= 0 || rpm > REDLINE_RPM) return 0;
+    const t = (rpm - 1000) / 5500;      // peak around 3750 rpm
+    return PEAK_TORQUE * (0.65 + 0.35 * Math.sin(Math.PI * Math.max(0, Math.min(1, t))));
+  }
+
+  // What the automatic clutch does, given the engine speed the wheels would force
+  // (`wheelRpm`, negative when rolling against the gear's direction):
+  //   open     - clutch pressed, no drive (neutral, shifting, or coasting too slowly)
+  //   slipping - pulling away from a stop in 1st or reverse
+  //   locked   - engine connected to the wheels
+  //   stall    - asked to pull in a gear that is too high for this speed
+  function clutchState(gear, wheelRpm, throttle, shifting) {
+    if (shifting || gear === 'N') return 'open';
+    if (wheelRpm >= IDLE_RPM) return 'locked';
+    if (LAUNCH_GEARS.includes(gear)) return 'slipping';
+    if (wheelRpm >= LUG_RPM) return 'locked';
+    return throttle > 0 ? 'stall' : 'open';
+  }
+
+  const moveTowardsZero = (v, amount) => (Math.abs(v) <= amount ? 0 : v - Math.sign(v) * amount);
+
+  class Car {
+    constructor() {
+      this.x = 0;
+      this.z = 0;
+      this.heading = 0;             // radians, 0 faces +z, positive turns left
+      this.speed = 0;               // m/s along the heading, negative when reversing
+      this.gear = 'N';
+      this.rpm = IDLE_RPM;
+      this.stalled = false;
+      this.wheelSteer = 0;          // tyre angle in radians, positive is right
+      this.wheelSpin = 0;           // radians, for drawing the wheels
+      this.crashes = 0;
+    }
+
+    get speedKmh() { return Math.abs(this.speed) * 3.6; }
+
+    setGear(gear) {
+      this.gear = gear;
+      // Turning the key again is automatic once the car is in neutral, 1st or reverse.
+      if (this.stalled && (gear === 'N' || LAUNCH_GEARS.includes(gear))) {
+        this.stalled = false;
+        this.rpm = IDLE_RPM;
+      }
+    }
+
+    stall() {
+      this.stalled = true;
+      this.rpm = 0;
+    }
+
+    // controls: { throttle 0..1, brake 0..1, handbrake bool, wheelAngle degrees, shifting bool }
+    update(dt, controls, surfaceName) {
+      const surface = SURFACES[surfaceName] || SURFACES.grass;
+      const throttle = this.stalled ? 0 : controls.throttle;
+      const ratio = GEAR_RATIOS[this.gear] * FINAL_DRIVE;
+      const wheelRpm = (this.speed / WHEEL_RADIUS) * ratio * RPM_PER_RAD_S;
+
+      let driveForce = 0;
+      const clutch = this.stalled ? 'open' : clutchState(this.gear, wheelRpm, throttle, controls.shifting);
+
+      if (clutch === 'stall') {
+        this.stall();
+      } else if (this.stalled) {
+        this.rpm = 0;
+      } else if (clutch === 'open') {
+        const target = IDLE_RPM + throttle * (REDLINE_RPM - IDLE_RPM) * 0.8;
+        this.rpm += (target - this.rpm) * Math.min(1, dt * 6);
+      } else if (clutch === 'slipping') {
+        this.rpm = Math.max(wheelRpm, IDLE_RPM + throttle * 2200);
+        driveForce = (engineTorque(this.rpm) * throttle * ratio) / WHEEL_RADIUS;
+      } else { // locked
+        this.rpm = wheelRpm;
+        const torque = throttle > 0
+          ? engineTorque(this.rpm) * throttle
+          : -ENGINE_BRAKE_TORQUE * (this.rpm / REDLINE_RPM);
+        driveForce = (torque * ratio) / WHEEL_RADIUS;
+      }
+
+      // Drive pushes the car; everything else only slows it down, never backwards.
+      this.speed += (driveForce / MASS) * dt;
+      const slowing = surface.rolling * GRAVITY +
+        (AIR_DRAG * this.speed * this.speed +
+          controls.brake * BRAKE_FORCE +
+          (controls.handbrake ? HANDBRAKE_FORCE : 0)) / MASS;
+      this.speed = moveTowardsZero(this.speed, slowing * dt);
+
+      // Steering, with understeer when the ground can't give enough grip.
+      this.wheelSteer = (controls.wheelAngle / STEERING_RATIO) * (Math.PI / 180);
+      let turnRate = (this.speed * Math.tan(this.wheelSteer)) / WHEELBASE;
+      const maxTurnRate = surface.grip / Math.max(Math.abs(this.speed), 0.1);
+      turnRate = Math.max(-maxTurnRate, Math.min(maxTurnRate, turnRate));
+      this.heading -= turnRate * dt;   // a right turn lowers the heading
+
+      this.x += Math.sin(this.heading) * this.speed * dt;
+      this.z += Math.cos(this.heading) * this.speed * dt;
+      this.wheelSpin += (this.speed / WHEEL_RADIUS) * dt;
+    }
+
+    // Pushes the car out of any tree it overlaps. A hit faster than CRASH_SPEED kills
+    // all speed and, in 2nd to 5th, stalls the engine. Returns true on a crash.
+    collideWithTrees(trees) {
+      const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+      let crashed = false;
+      for (const offset of BODY_CIRCLES) {
+        for (const tree of trees) {
+          const cx = this.x + fx * offset, cz = this.z + fz * offset;
+          const dx = cx - tree.x, dz = cz - tree.z;
+          const minDistance = BODY_RADIUS + tree.radius;
+          const distSq = dx * dx + dz * dz;
+          if (distSq >= minDistance * minDistance || distSq === 0) continue;
+
+          const dist = Math.sqrt(distSq);
+          const nx = dx / dist, nz = dz / dist;     // points from the tree to the car
+          this.x += nx * (minDistance - dist);
+          this.z += nz * (minDistance - dist);
+
+          const speedIntoTree = -(fx * nx + fz * nz) * this.speed;
+          if (speedIntoTree > 0) {
+            if (speedIntoTree >= CRASH_SPEED) crashed = true;
+            this.speed = 0;
+          }
+        }
+      }
+      if (crashed) {
+        this.crashes++;
+        if (!(this.gear === 'N' || LAUNCH_GEARS.includes(this.gear))) this.stall();
+      }
+      return crashed;
+    }
+
+    // Puts the car down at a spot, stopped and in neutral with the engine running.
+    placeAt(x, z, heading) {
+      Object.assign(this, { x, z, heading, speed: 0, gear: 'N', stalled: false, rpm: IDLE_RPM });
+    }
+  }
+
+  Object.assign(ED, { Car, clutchState, engineTorque, IDLE_RPM, REDLINE_RPM, GEAR_RATIOS });
+})(globalThis.EndlessDrive = globalThis.EndlessDrive || {});
