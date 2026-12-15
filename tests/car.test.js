@@ -108,3 +108,28 @@ test('a slow bump into a tree blocks the car without a crash', () => {
   assert.ok(!crashed);
   assert.ok(car.z < 2.5 - 1.25 - 0.4);  // never drove through the trunk
 });
+
+test('at speed, turning the wheel further still turns the car more', () => {
+  // Before, steering past the grip limit did nothing: at 100 km/h the wheel went dead
+  // after about 25 degrees.
+  const turned = wheelAngle => {
+    const car = new ED.Car();
+    car.setGear('4');
+    car.speed = 100 / 3.6;
+    drive(car, 1, { wheelAngle, throttle: 0.5 });
+    return -car.heading;
+  };
+  const small = turned(30), medium = turned(120), large = turned(400);
+  assert.ok(small < medium && medium < large, `${small.toFixed(2)} ${medium.toFixed(2)} ${large.toFixed(2)} rad`);
+});
+
+test('steering far past the grip limit scrubs off speed', () => {
+  const run = wheelAngle => {
+    const car = new ED.Car();
+    car.setGear('N');
+    car.speed = 25;
+    drive(car, 2, { wheelAngle });
+    return car.speed;
+  };
+  assert.ok(run(400) < run(0) - 3);
+});

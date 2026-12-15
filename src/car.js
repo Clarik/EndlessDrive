@@ -32,7 +32,11 @@
   // The body is two circles, one over each axle, for bumping into trees.
   const BODY_CIRCLES = [1.25, -1.25];   // metres ahead of the car's centre
   const BODY_RADIUS = 0.95;
-  const CRASH_SPEED = 2;                // m/s; hitting a tree faster than this is a crash
+  const CRASH_SPEED = 2;
+  // Past the grip limit the front tyres slide: turning the wheel further still turns the
+  // car a little more (so the car keeps following the wheel), and scrubs off speed.
+  const SLIDE_TURN_SHARE = 0.2;         // share of the extra steering that still turns the car
+  const SLIDE_DECEL = 5;                // m/s^2 lost when steering twice what the grip allows                // m/s; hitting a tree faster than this is a crash
 
   const RPM_PER_RAD_S = 60 / (2 * Math.PI);
 
@@ -133,7 +137,12 @@
       this.wheelSteer = (controls.wheelAngle / STEERING_RATIO) * (Math.PI / 180);
       let turnRate = (this.speed * Math.tan(this.wheelSteer)) / WHEELBASE;
       const maxTurnRate = surface.grip / Math.max(Math.abs(this.speed), 0.1);
-      turnRate = Math.max(-maxTurnRate, Math.min(maxTurnRate, turnRate));
+      const excess = Math.abs(turnRate) - maxTurnRate;
+      this.sliding = excess > 0;
+      if (this.sliding) {
+        turnRate = Math.sign(turnRate) * (maxTurnRate + excess * SLIDE_TURN_SHARE);
+        this.speed = moveTowardsZero(this.speed, SLIDE_DECEL * Math.min(1, excess / maxTurnRate) * dt);
+      }
       this.heading -= turnRate * dt;   // a right turn lowers the heading
 
       this.x += Math.sin(this.heading) * this.speed * dt;
