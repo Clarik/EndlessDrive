@@ -93,12 +93,13 @@ test('mode 2: hold Shift, flick, release Shift picks the gear; E does nothing', 
   for (let i = 0; i < 5; i++) controls.mouseMove(-8, -8);
   controls.keyUp('ShiftLeft');
   controls.keyDown('ShiftRight');
-  for (let i = 0; i < 5; i++) controls.mouseMove(-8, 8);
+  for (let i = 0; i < 7; i++) controls.mouseMove(0, 10);   // straight down from 1st is 2nd
   controls.keyUp('ShiftRight');
+  controls.keyDown('ShiftLeft');                             // a tap of Shift keeps 2nd
+  controls.keyUp('ShiftLeft');
   controls.keyDown('KeyE');
-  assert.deepStrictEqual(log.gears, ['1', '2']);
+  assert.deepStrictEqual(log.gears, ['1', '2', '2']);
   assert.deepStrictEqual(log.steps, []);
-  assert.deepStrictEqual(shifter.stick, { x: 0, y: 0 });
 });
 
 test('switching mode in the middle of a gear change drops it', () => {

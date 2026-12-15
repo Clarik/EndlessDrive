@@ -18,7 +18,7 @@ test('starts in neutral', () => {
   assert.strictEqual(shiftTo(0, 0), 'N');
 });
 
-test('a short flick from the middle reaches every gear', () => {
+test('a short flick from neutral reaches every gear', () => {
   const step = ED.SHIFTER_PIXELS_PER_UNIT;        // one gate unit
   assert.strictEqual(shiftTo(-step, -step), '1');
   assert.strictEqual(shiftTo(-step, step), '2');
@@ -29,16 +29,51 @@ test('a short flick from the middle reaches every gear', () => {
   assert.ok(step <= 40, 'a whole gear change needs only a few centimetres of mouse');
 });
 
-test('after a gear change the stick is back in the middle', () => {
+test('the stick stays in its gear, and tapping Shift alone changes nothing', () => {
   const s = new ED.Shifter();
   s.grab();
   flick(s, -40, -40);
   assert.strictEqual(s.release(), '1');
-  assert.deepStrictEqual(s.stick, { x: 0, y: 0 });
-  assert.strictEqual(s.held, false);
+  assert.deepStrictEqual(s.stick, { x: -1, y: 1 });
   s.grab();
-  flick(s, -40, 40);       // 1st to 2nd is the same short flick down-left from the middle
+  assert.strictEqual(s.release(), '1');
+  assert.strictEqual(s.held, false);
+});
+
+test('from 1st, pulling straight down goes through neutral into 2nd', () => {
+  const s = new ED.Shifter();
+  s.grab();
+  flick(s, -40, -40);
+  s.release();
+  s.grab();
+  flick(s, 0, 70);
   assert.strictEqual(s.release(), '2');
+});
+
+test('from 1st, down to neutral, across and up is 3rd', () => {
+  const s = new ED.Shifter();
+  s.placeAt('1');
+  s.grab();
+  flick(s, 0, 30);         // out of 1st, onto the neutral rail
+  flick(s, 30, 0);         // across to the middle column
+  flick(s, 0, -40);        // up into 3rd
+  assert.strictEqual(s.release(), '3');
+});
+
+test('from 2nd, a sideways move does nothing until the stick is pulled out of gear', () => {
+  const s = new ED.Shifter();
+  s.placeAt('2');
+  s.grab();
+  flick(s, 60, 0);
+  assert.strictEqual(s.release(), '2');
+});
+
+test('placeAt puts the stick in a slot, or the middle for neutral', () => {
+  const s = new ED.Shifter();
+  s.placeAt('R');
+  assert.deepStrictEqual(s.stick, { x: 1, y: -1 });
+  s.placeAt('N');
+  assert.deepStrictEqual(s.stick, { x: 0, y: 0 });
 });
 
 test('pushing further than needed does not slide into another gear', () => {

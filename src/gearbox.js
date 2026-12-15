@@ -54,6 +54,13 @@
       return this.selector === 'D' ? 'D' + (this.nextGear || this.car.gear) : this.selector;
     }
 
+    // The slot the gear stick sits in: the gear itself, or for the automatic D (the
+    // middle top slot), N or R.
+    get stickGear() {
+      if (!this.automatic) return this.car.gear;
+      return this.selector === 'D' ? '3' : this.selector;
+    }
+
     toggleAutomatic() {
       this.automatic = !this.automatic;
       this.cancelShift();

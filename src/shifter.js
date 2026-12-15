@@ -1,6 +1,6 @@
-// The H-pattern gear stick. Hold Shift and flick the mouse towards a gear; let go of
-// Shift to put the car in that gear. The stick then springs back to the middle, so
-// every gear change starts from the same place and needs only a short flick.
+// The H-pattern gear stick. Hold Shift and move the mouse to move the stick through the
+// gate, like a real gearbox; let go of Shift to put the car in the gear the stick is in.
+// The stick stays in its gear between changes, so tapping Shift alone changes nothing.
 //
 //    1   3   5        Stick position in gate units:
 //    |   |   |          x: -1 left column, 0 middle, +1 right column
@@ -51,11 +51,21 @@
       this.stick = { x, y };
     }
 
-    // Returns the gear to engage, and puts the stick back in the middle.
+    // Returns the gear to engage. The stick stays where it is.
     release() {
-      const gear = gearAt(this.stick);
-      this.reset();
-      return gear;
+      this.held = false;
+      return gearAt(this.stick);
+    }
+
+    // Lets go of the stick without choosing anything (the gear is set some other way).
+    cancel() { this.held = false; }
+
+    // Puts the stick in a gear's slot, or in the middle for N, without engaging anything.
+    // Used when the gear was changed some other way, e.g. with E/Q before switching mode.
+    placeAt(gear) {
+      const slot = GATE.find(g => g.gear === gear);
+      this.stick = slot ? { x: slot.x, y: slot.y } : { x: 0, y: 0 };
+      this.column = slot ? slot.x : null;
     }
 
     reset() {

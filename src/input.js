@@ -3,7 +3,7 @@
 //   Mode 1, mouse steering : hold the left mouse button and drag to turn the wheel;
 //                            E shifts up and Q shifts down (R, N, 1-5).
 //   Mode 2, key steering   : A and D (or Left and Right) turn the wheel; hold Shift and
-//                            flick the mouse through the H gate, release Shift to engage.
+//                            move the mouse through the H gate, release Shift to engage.
 //
 // In both modes: W / Up gas, S / Down brake, Space handbrake, C camera, H controls hint,
 // T manual or automatic gearbox.
@@ -39,7 +39,7 @@
     setMode(mode) {
       this.mode = mode;
       this.wheel.release();
-      this.shifter.reset();         // a gear change half way through is dropped
+      this.shifter.cancel();        // a gear change half way through is dropped
       if (this.onModeChange) this.onModeChange(mode);
     }
 

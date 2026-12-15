@@ -39,15 +39,18 @@
   car.placeAt(track.roadX(0) - ED.ROAD_HALF_WIDTH / 2, 0, Math.atan(track.roadSlope(0)));
   camera.position.set(car.x - Math.sin(car.heading) * 8, 3.4, car.z - Math.cos(car.heading) * 8);
 
+  // Keeps the on-screen gear stick in the slot of the gear in use.
+  const syncStick = () => shifter.placeAt(gearbox.stickGear);
+
   let cockpitView = false;
   const controls = ED.setupInput({
     wheel, shifter,
     lockTarget: renderer.domElement,
     onLockChange: locked => hud.setPointerLocked(locked),
-    onGearChosen: gear => gearbox.choose(gear),
-    onGearStep: direction => gearbox.step(direction),
-    onToggleTransmission: () => { gearbox.toggleAutomatic(); hud.showControls(controls, gearbox); },
-    onModeChange: () => hud.showControls(controls, gearbox),
+    onGearChosen: gear => { gearbox.choose(gear); syncStick(); },
+    onGearStep: direction => { gearbox.step(direction); syncStick(); },
+    onToggleTransmission: () => { gearbox.toggleAutomatic(); syncStick(); hud.showControls(controls, gearbox); },
+    onModeChange: () => { syncStick(); hud.showControls(controls, gearbox); },
     onToggleView: () => { cockpitView = !cockpitView; },
     onToggleHelp: () => hud.toggleHelp(),
   });
