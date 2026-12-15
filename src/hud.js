@@ -9,7 +9,7 @@
     constructor() {
       const $ = id => document.getElementById(id);
       this.el = {
-        speed: $('speed'), gear: $('gear'), rpmBar: $('rpm-bar'), rpmText: $('rpm-text'),
+        speed: $('speed'), gear: $('gear'), transmission: $('transmission'), rpmBar: $('rpm-bar'), rpmText: $('rpm-text'),
         distance: $('distance'), handbrake: $('handbrake'), message: $('message'),
         wheel: $('wheel-turn'), shifter: $('shifter'), knob: $('stick-knob'),
         help: $('help'), helpButton: $('help-button'), lockNote: $('lock-note'), mode: $('mode'),
@@ -28,9 +28,14 @@
       this.el.helpButton.textContent = hidden ? 'Show controls (H)' : 'Hide controls (H)';
     }
 
-    // Shows which control mode is in use, on the dashboard and in the hint.
-    showControls(controls) {
-      this.el.mode.textContent = controls.modeName + '   (M to switch)';
+    // Shows which control mode and gearbox are in use, on the dashboard and in the hint.
+    showControls(controls, gearbox) {
+      this.el.mode.textContent = `${controls.modeName} (M)  ·  ${gearbox.name} gearbox (T)`;
+      this.el.transmission.textContent = gearbox.automatic ? 'AUTO' : 'MANUAL';
+      // With the automatic, the stick only has D (any forward gear), N and R.
+      for (const [gear, label] of Object.entries(this.gearLabels)) {
+        label.textContent = !gearbox.automatic ? gear : gear === '3' ? 'D' : gear === 'R' ? 'R' : '';
+      }
       for (const [mode, heading] of Object.entries(this.el.helpModes)) {
         heading.classList.toggle('active', Number(mode) === controls.mode);
       }
@@ -56,7 +61,11 @@
       e.knob.setAttribute('cx', 70 + shifter.stick.x * STICK_SCALE);
       e.knob.setAttribute('cy', 70 - shifter.stick.y * STICK_SCALE);
       // While Shift is held, light up the gear the stick is in; otherwise the gear in use.
-      const selected = shifter.held ? ED.gearAt(shifter.stick) : car.gear;
+      let selected = shifter.held ? ED.gearAt(shifter.stick) : car.gear;
+      if (gearbox.automatic) {
+        const selector = shifter.held ? (selected === 'R' || selected === 'N' ? selected : 'D') : gearbox.selector;
+        selected = selector === 'D' ? '3' : selector;
+      }
       for (const [gear, label] of Object.entries(this.gearLabels)) {
         label.classList.toggle('selected', gear === selected);
       }

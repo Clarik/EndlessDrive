@@ -27,14 +27,16 @@ kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4
   background: rgba(0, 0, 0, 0.6); color: #f2f2f2; font-size: 13px; cursor: pointer; }
 #help-button:hover { background: rgba(40, 40, 40, 0.8); }
 
-#mode { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); padding: 4px 12px;
+#mode { position: fixed; bottom: 116px; left: 50%; transform: translateX(-50%); padding: 4px 12px;
   border-radius: 6px; background: rgba(0, 0, 0, 0.55); font-size: 13px; color: #ddd; white-space: nowrap; }
 
 #dash { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex;
   align-items: center; gap: 18px; padding: 10px 20px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); }
 .readout span { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .readout small { margin-left: 4px; color: #bbb; }
-.readout.gear span { display: inline-block; width: 44px; text-align: center; font-size: 40px;
+.readout.gear { text-align: center; }
+#transmission { display: block; margin: 2px 0 0; font-size: 11px; letter-spacing: 1px; }
+.readout.gear span { display: inline-block; min-width: 44px; padding: 0 4px; box-sizing: border-box; text-align: center; font-size: 40px;
   border: 2px solid #888; border-radius: 6px; }
 #gear.stalled { color: #ff5a4a; border-color: #ff5a4a; }
 .readout.small span { font-size: 15px; display: block; }

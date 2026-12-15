@@ -46,7 +46,8 @@
     onLockChange: locked => hud.setPointerLocked(locked),
     onGearChosen: gear => gearbox.choose(gear),
     onGearStep: direction => gearbox.step(direction),
-    onModeChange: () => hud.showControls(controls),
+    onToggleTransmission: () => { gearbox.toggleAutomatic(); hud.showControls(controls, gearbox); },
+    onModeChange: () => hud.showControls(controls, gearbox),
     onToggleView: () => { cockpitView = !cockpitView; },
     onToggleHelp: () => hud.toggleHelp(),
   });
@@ -58,7 +59,7 @@
     camera.updateProjectionMatrix();
     mirrors.layout(w, h);
   }
-  hud.showControls(controls);
+  hud.showControls(controls, gearbox);
   window.addEventListener('resize', resize);
   resize();
 
@@ -104,12 +105,13 @@
     controls.update(dt);
     wheel.update(dt);
     const surface = track.surfaceAt(car.x, car.z);
+    const throttle = gearbox.update(dt, controls.throttle);
     car.update(dt, {
-      throttle: controls.throttle,
+      throttle,
       brake: controls.brake,
       handbrake: controls.handbrake,
       wheelAngle: wheel.angle,
-      shifting: shifter.held,
+      shifting: shifter.held || gearbox.shifting,
     }, surface);
     world.update(car.x, car.z);
     if (car.collideWithTrees(world.treesNear(car.x, car.z))) sinceCrash = 0;
@@ -120,6 +122,7 @@
       const spot = ED.roadSpotNear(track, car);
       car.placeAt(spot.x, spot.z, spot.heading);
       shifter.reset();
+      gearbox.putInNeutral();
       wheel.release();
       wheel.angle = 0;
       camera.position.set(spot.x, 3.4, spot.z);

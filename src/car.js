@@ -83,6 +83,11 @@
       }
     }
 
+    // The engine speed the wheels would turn the engine at in `gear`, at the current speed.
+    rpmInGear(gear) {
+      return (Math.abs(this.speed) / WHEEL_RADIUS) * Math.abs(GEAR_RATIOS[gear]) * FINAL_DRIVE * RPM_PER_RAD_S;
+    }
+
     stall() {
       this.stalled = true;
       this.rpm = 0;

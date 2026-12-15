@@ -5,13 +5,14 @@ const ED = require('./load');
 function setup() {
   const wheel = new ED.SteeringWheel();
   const shifter = new ED.Shifter();
-  const log = { gears: [], steps: [], modes: [], views: 0, helps: 0 };
+  const log = { gears: [], steps: [], modes: [], views: 0, helps: 0, transmissions: 0 };
   const controls = new ED.Controls({
     wheel, shifter,
     onGearChosen: g => log.gears.push(g),
     onGearStep: d => log.steps.push(d),
     onToggleView: () => log.views++,
     onToggleHelp: () => log.helps++,
+    onToggleTransmission: () => log.transmissions++,
     onModeChange: m => log.modes.push(m),
   });
   return { wheel, shifter, controls, log };
@@ -127,4 +128,19 @@ test('losing focus lets go of every key', () => {
   controls.keyDown('KeyW');
   controls.releaseAll();
   assert.strictEqual(controls.throttle, 0);
+});
+
+test('T switches the gearbox in either mode', () => {
+  for (const mode of [ED.MOUSE_STEERING, ED.KEY_STEERING]) {
+    let toggles = 0;
+    const controls = new ED.Controls({
+      wheel: new ED.SteeringWheel(), shifter: new ED.Shifter(),
+      onGearChosen() {}, onGearStep() {}, onToggleView() {}, onToggleHelp() {},
+      onToggleTransmission: () => toggles++,
+    });
+    controls.setMode(mode);
+    controls.keyDown('KeyT');
+    controls.keyDown('KeyT', true);
+    assert.strictEqual(toggles, 1);
+  }
 });
