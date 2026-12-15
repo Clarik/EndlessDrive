@@ -100,7 +100,7 @@
       e.knob.setAttribute('cx', 70 + shifter.stick.x * STICK_SCALE);
       e.knob.setAttribute('cy', 70 - shifter.stick.y * STICK_SCALE);
       // While Shift is held, light up the gear the stick is in; otherwise the gear in use.
-      let selected = shifter.held ? ED.gearAt(shifter.stick) : car.gear;
+      let selected = shifter.held ? shifter.gear : car.gear;
       if (gearbox.automatic) {
         const selector = shifter.held ? (selected === 'R' || selected === 'N' ? selected : 'D') : gearbox.selector;
         selected = selector === 'D' ? '3' : selector;

@@ -108,3 +108,44 @@ test('mouse movement does nothing unless Shift is held', () => {
   flick(s, -50, -50);
   assert.deepStrictEqual(s.stick, { x: 0, y: 0 });
 });
+
+test('small mouse moves with Shift held keep the gear', () => {
+  for (const gear of ['1', '2', '3', '4', '5', 'R']) {
+    const s = new ED.Shifter();
+    s.placeAt(gear);
+    s.grab();
+    // A shaky hand: up to 10 px in every direction, back and forth.
+    for (let i = 0; i < 200; i++) s.move(Math.sin(i * 1.7) * 10, Math.cos(i * 1.3) * 10);
+    flick(s, 0, -s.stick.y * 12);           // and one small pull towards neutral
+    assert.strictEqual(s.release(), gear, `wobble knocked ${gear} out of gear`);
+    const slot = ED.GATE.find(g => g.gear === gear);
+    assert.deepStrictEqual(s.stick, { x: slot.x, y: slot.y }, 'the stick springs back into its slot');
+  }
+});
+
+test('the stick leaves its gear only after a pull of more than half way to neutral', () => {
+  const step = ED.SHIFTER_PIXELS_PER_UNIT;
+  const pulled = px => {
+    const s = new ED.Shifter();
+    s.placeAt('3');
+    s.grab();
+    flick(s, 0, px);
+    return s.release();
+  };
+  assert.strictEqual(pulled(step * 0.45), '3');
+  assert.strictEqual(pulled(step * 0.75), 'N');   // a deliberate pull out, left on the rail
+  assert.strictEqual(pulled(step * 2), '4');      // a full move changes gear
+});
+
+test('neutral only comes from a deliberate move out of gear', () => {
+  const s = new ED.Shifter();
+  s.placeAt('2');
+  for (let i = 0; i < 50; i++) {               // many short Shift presses with small moves
+    s.grab();
+    flick(s, (i % 3 - 1) * 8, (i % 2 ? -1 : 1) * 10);
+    assert.strictEqual(s.release(), '2');
+  }
+  s.grab();
+  flick(s, 0, -25);                             // pulled up out of 2nd onto the rail
+  assert.strictEqual(s.release(), 'N');
+});
