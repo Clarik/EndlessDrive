@@ -29,6 +29,7 @@ In both modes:
 | Gas / brake | **W** or **Up** / **S** or **Down** |
 | Handbrake | **Space** locks the rear wheels: at speed, steer with it held and the rear slides round; when stopped it holds the car |
 | Gearbox | **T** switches between manual (the default) and automatic |
+| Vehicle | **V** cycles Car (the default), Big SUV, Bus, Truck and Motorbike |
 | Course | **K** cycles Straight, Semi straight (the default) and Lost in the forest |
 | Self-driving | **P** turns it on and off; any steering, pedal or gear input also takes control back |
 | Camera | **C** switches between the chase view and the driver's seat |
@@ -58,6 +59,24 @@ and holds the engine back in 5th. On a straight road that comes to:
 | Automatic | about 10 s | about 185 km/h |
 
 The numbers are named constants at the top of `src/gearbox.js`.
+
+## Vehicles
+
+**V** puts you in the next vehicle, stopped and in neutral on the road where you were.
+They all use the same controls, gearboxes, handbrake and self-driving, but each has its
+own weight, engine, gears, grip, size and steering, so each drives differently:
+
+| Vehicle | 0 to 60 km/h | Top speed | Turning circle | What it is like |
+| --- | --- | --- | --- | --- |
+| Motorbike | about 2.3 s | about 230 km/h | about 3.3 m | Light and very quick, sharp steering, leans into bends |
+| Car | about 3 s | about 207 km/h | about 9 m | The all-rounder |
+| Big SUV | about 3.6 s | about 190 km/h | about 12 m | Heavy and tall: strong, but slower steering and less grip |
+| Bus | about 13 s | about 92 km/h | about 24 m | Long: swing wide in bends, and change down for hills |
+| Truck | about 15 s | about 85 km/h | about 21 m | The heaviest and slowest, with very low 1st and 2nd gears for climbing |
+
+(Manual gearbox, changing up near the redline, on a flat road. The motorbike has a
+reverse gear too, so it can back out of trees.) The numbers for each vehicle are in
+`src/vehicles.js`; the chase camera, driver's view and mirrors move to suit each one.
 
 ## How it plays
 
@@ -101,10 +120,11 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | `src/shifter.js` | The H-pattern gear stick |
 | `src/gearbox.js` | Manual and automatic gearboxes, and E/Q gear steps |
 | `src/autopilot.js` | Self-driving: steering, speed for the road ahead, gears, backing out |
-| `src/car.js` | Engine, gears, automatic clutch, brakes, steering and tree crashes |
+| `src/vehicles.js` | The numbers that make each vehicle: weight, engine, gears, size, grip, camera and mirrors |
+| `src/car.js` | Engine, gears, automatic clutch, brakes, steering and tree crashes, for any vehicle |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
 | `src/world.js` | Builds and removes the hilly ground, road and forest meshes around the car |
-| `src/carModel.js` | The car's 3D model |
+| `src/carModel.js` | The 3D model of each vehicle |
 | `src/mirrors.js` | Rear-view and side mirrors |
 | `src/input.js` | The two control modes, keyboard and mouse, and the pointer lock |
 | `src/hud.js`, `src/main.js` | Dashboard and the frame loop |
@@ -114,7 +134,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 
 ## Tests
 
-The game logic (road, hills, forest, steering, gear stick, gearboxes, control modes, car physics, rescue) has tests
+The game logic (road, hills, forest, steering, gear stick, gearboxes, control modes, vehicle physics, self-driving with every vehicle, rescue) has tests
 that run in Node.js 20 or newer:
 
 ```
