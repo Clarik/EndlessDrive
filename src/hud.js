@@ -13,7 +13,7 @@
         distance: $('distance'), handbrake: $('handbrake'), message: $('message'),
         wheel: $('wheel-turn'), shifter: $('shifter'), knob: $('stick-knob'),
         help: $('help'), helpButton: $('help-button'), lockNote: $('lock-note'), mode: $('mode'),
-        helpModes: { [ED.MOUSE_STEERING]: $('help-mode-1'), [ED.KEY_STEERING]: $('help-mode-2') },
+        helpTitle: $('help-title'), helpKeys: $('help-keys'),
       };
       this.gearLabels = {};
       for (const slot of ED.GATE) this.gearLabels[slot.gear] = $('gate-' + slot.gear);
@@ -30,14 +30,37 @@
 
     // Shows which control mode and gearbox are in use, on the dashboard and in the hint.
     showControls(controls, gearbox) {
-      this.el.mode.textContent = `${controls.modeName} (M)  ·  ${gearbox.name} gearbox (T)`;
+      const mouseSteering = controls.mode === ED.MOUSE_STEERING;
+      this.controls = controls;
       this.el.transmission.textContent = gearbox.automatic ? 'AUTO' : 'MANUAL';
+      this.el.transmission.classList.toggle('auto', gearbox.automatic);
+
+      // The hint: one short line per key, for the mode and gearbox in use only.
+      const gears = gearbox.automatic
+        ? (mouseSteering ? [['E', 'drive (D)'], ['Q', 'neutral, then reverse']]
+          : [['Shift + mouse up', 'drive (D)'], ['Shift + mouse down-right', 'reverse']])
+        : (mouseSteering ? [['E / Q', 'gear up / down']] : [['Shift + mouse', 'move the gear stick']]);
+      const lines = [
+        mouseSteering ? ['Hold mouse + drag', 'steer'] : ['A / D', 'steer'],
+        ...gears,
+        ['W / S', 'gas / brake'],
+        ['Space', 'handbrake'],
+        ['M', 'switch mode'],
+        ['T', gearbox.automatic ? 'manual gearbox' : 'automatic gearbox'],
+        ['C', 'camera'],
+        ['H', 'hide this'],
+      ];
+      this.el.helpTitle.textContent = (mouseSteering ? 'Mode 1' : 'Mode 2') + (gearbox.automatic ? ' · Auto' : ' · Manual');
+      this.el.helpKeys.replaceChildren(...lines.map(([keys, action]) => {
+        const li = document.createElement('li');
+        const kbd = document.createElement('kbd');
+        kbd.textContent = keys;
+        li.append(kbd, action);
+        return li;
+      }));
       // With the automatic, the stick only has D (any forward gear), N and R.
       for (const [gear, label] of Object.entries(this.gearLabels)) {
         label.textContent = !gearbox.automatic ? gear : gear === '3' ? 'D' : gear === 'R' ? 'R' : '';
-      }
-      for (const [mode, heading] of Object.entries(this.el.helpModes)) {
-        heading.classList.toggle('active', Number(mode) === controls.mode);
       }
     }
 
@@ -45,8 +68,22 @@
       this.el.lockNote.classList.toggle('hidden', locked);
     }
 
+    // The line above the dashboard: mode, gearbox, and with the automatic what it is
+    // doing and how to drive it.
+    modeLine(gearbox) {
+      const mouseSteering = this.controls.mode === ED.MOUSE_STEERING;
+      const mode = `Mode ${this.controls.mode} (M)`;
+      if (!gearbox.automatic) {
+        return `${mode}  ·  Manual (T)  ·  ${mouseSteering ? 'E / Q: gear up / down' : 'Shift + mouse: gear stick'}`;
+      }
+      const how = mouseSteering ? 'E: drive, Q: neutral / reverse' : 'Shift + mouse up: drive, down-right: reverse';
+      return `${mode}  ·  AUTO ${gearbox.label} (T)  ·  ${how}`;
+    }
+
     update({ car, gearbox, wheel, shifter, distance, handbrake, message }) {
       const e = this.el;
+      const line = this.modeLine(gearbox);
+      if (e.mode.textContent !== line) e.mode.textContent = line;
       e.speed.textContent = Math.round(car.speedKmh);
       e.gear.textContent = gearbox.label;
       e.gear.classList.toggle('stalled', car.stalled);
