@@ -11,13 +11,14 @@
   const LOOK_AHEAD_PER_MS = 0.3;    // ... plus this many metres for each m/s of speed
   const LOOK_AHEAD_MAX = 35;
   const STEER_RATE = 900;           // degrees per second it can turn the wheel
-  const BEND_ACCEL = 4.5;           // m/s^2 sideways it allows in a bend (the road grips to 9)
+  const BEND_GRIP_SHARE = 0.5;      // share of the tyres' grip it uses in a bend (4.5 m/s^2 in the car)
   const PLAN_BRAKING = 4;           // m/s^2 it plans to slow down at, before a bend
   const CREST_ACCEL = 4;            // m/s^2: slow enough over a hill top to keep weight on the wheels
-  const TOP_SPEED = { straight: 160, semi: 120, forest: 70 };  // km/h on each course
+  const TOP_SPEED = { straight: 160, semi: 120, forest: 70 };  // km/h on each course (slower vehicles just go flat out)
   const OFF_ROAD_SPEED = 25;        // km/h while getting back to the road
-  const UPSHIFT_RPM = 5200;         // manual gearbox: change up here ...
-  const DOWNSHIFT_RPM = 1900;       // ... and down when the engine drops below this
+  const UPSHIFT_SHARE = 0.8;        // manual gearbox: change up at this share of the redline ...
+  const DOWNSHIFT_SHARE = 0.29;     // ... and down when the engine drops below this share
+  const LANE_EDGE_ROOM = 0.4;       // metres a wide vehicle keeps from the edge of the road
   const SHIFT_PAUSE = 0.5;          // seconds between its gear changes
   const CLUTCH_TIME = 0.15;         // seconds the clutch is in during each change
   const STUCK_TIME = 1.2;           // seconds pressing the gas without moving before backing out
@@ -66,13 +67,16 @@
       const z = car.z + dir * distance / Math.sqrt(1 + s * s);
       if (this.dodge && dir * (car.z - this.dodge.untilZ) > 0) this.dodge = null;
       const side = this.dodge ? 1 : -1;
-      return { x: track.roadX(z) + side * dir * track.roadHalfWidth / 2, z };
+      // Lane middle, or nearer the road's middle when the vehicle is too wide for that.
+      const offset = Math.min(track.roadHalfWidth / 2, track.roadHalfWidth - car.spec.halfWidth - LANE_EDGE_ROOM);
+      return { x: track.roadX(z) + side * dir * offset, z };
     }
 
     // The fastest speed (m/s) that lets it slow down in time for everything it can see.
     targetSpeed(track, car) {
       const v = Math.abs(car.speed);
       let target = TOP_SPEED[track.courseId] / 3.6;
+      const bendAccel = BEND_GRIP_SHARE * 9 * car.spec.grip;   // the road grips to 9 m/s^2
       const range = (v * v) / (2 * PLAN_BRAKING) + 30;
       let travelled = 0, prev = null;
       for (let step = 0; travelled <= range; step += 3) {
@@ -86,7 +90,7 @@
         const bend = Math.abs(xCurve) / Math.pow(1 + s * s, 1.5);
         const crest = -(track.roadGrade(z + 1) - track.roadGrade(z - 1)) / 2 / (1 + s * s);
         let allowed = Infinity;
-        if (bend > 1e-6) allowed = Math.sqrt(BEND_ACCEL / bend);
+        if (bend > 1e-6) allowed = Math.sqrt(bendAccel / bend);
         if (crest > 1e-6) allowed = Math.min(allowed, Math.sqrt(CREST_ACCEL / crest));
         target = Math.min(target, Math.sqrt(allowed * allowed + 2 * PLAN_BRAKING * travelled));
       }
@@ -101,8 +105,8 @@
       const dx = point.x - car.x, dz = point.z - car.z;
       const off = wrapAngle(Math.atan2(dx, dz) - car.heading);       // positive: point is to the left
       const curvature = (2 * Math.sin(off)) / Math.max(1, Math.hypot(dx, dz));
-      const tyre = Math.atan(curvature * ED.WHEELBASE);
-      return clamp(-tyre * (180 / Math.PI) * ED.STEERING_RATIO, -ED.MAX_WHEEL_ANGLE, ED.MAX_WHEEL_ANGLE);
+      const tyre = Math.atan(curvature * car.spec.wheelbase);
+      return clamp(-tyre * (180 / Math.PI) * car.spec.steeringRatio, -ED.MAX_WHEEL_ANGLE, ED.MAX_WHEEL_ANGLE);
     }
 
     // Moves the wheel towards an angle no faster than a person could.
@@ -125,9 +129,10 @@
     // Manual gearbox: the gear that keeps the engine in a good range.
     forwardGear(car) {
       if (car.stalled || !['1', '2', '3', '4', '5'].includes(car.gear)) return '1';
-      const gear = Number(car.gear);
-      if (gear < 5 && car.rpm > UPSHIFT_RPM) return String(gear + 1);
-      if (gear > 1 && car.rpmInGear(car.gear) < DOWNSHIFT_RPM && car.rpmInGear(String(gear - 1)) < UPSHIFT_RPM - 300) {
+      const gear = Number(car.gear), redline = car.spec.redlineRpm;
+      const up = UPSHIFT_SHARE * redline;
+      if (gear < 5 && car.rpm > up) return String(gear + 1);
+      if (gear > 1 && car.rpmInGear(car.gear) < DOWNSHIFT_SHARE * redline && car.rpmInGear(String(gear - 1)) < up - 0.05 * redline) {
         return String(gear - 1);
       }
       return car.gear;

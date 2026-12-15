@@ -95,8 +95,8 @@
       e.speed.textContent = Math.round(car.speedKmh);
       e.gear.textContent = gearbox.label;
       e.gear.classList.toggle('stalled', car.stalled);
-      e.rpmBar.style.width = Math.min(100, (car.rpm / ED.REDLINE_RPM) * 100) + '%';
-      e.rpmBar.classList.toggle('redline', car.rpm > ED.REDLINE_RPM * 0.9);
+      e.rpmBar.style.width = Math.min(100, (car.rpm / car.spec.redlineRpm) * 100) + '%';
+      e.rpmBar.classList.toggle('redline', car.rpm > car.spec.redlineRpm * 0.9);
       e.rpmText.textContent = car.stalled ? 'STALLED' : Math.round(car.rpm / 50) * 50 + ' rpm';
       e.distance.textContent = (distance / 1000).toFixed(2) + ' km';
       e.handbrake.classList.toggle('on', handbrake);

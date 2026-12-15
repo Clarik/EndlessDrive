@@ -16,13 +16,17 @@
   const AUTO_ORDER = ['R', 'N', 'D'];
   const FORWARD_GEARS = ['1', '2', '3', '4', '5'];
 
-  const AUTO_UPSHIFT_RPM = 0.7 * ED.REDLINE_RPM;    // 4550 rpm
+  // Engine speeds are shares of the vehicle's redline, so the same gearbox suits a
+  // motorbike that revs to 11000 rpm and a truck that stops at 2300. In brackets: the car.
+  const AUTO_UPSHIFT_SHARE = 0.7;                   // shifts up here (4550 rpm)
   const AUTO_SHIFT_TIME = 0.6;                      // seconds with no drive per automatic shift
-  const AUTO_DOWNSHIFT_RPM = 1500;                  // drops a gear when the engine falls below this
-  const AUTO_KICKDOWN_RPM = 2500;                   // floored below this ...
+  const AUTO_DOWNSHIFT_SHARE = 1500 / 6500;         // drops a gear when the engine falls below this (1500 rpm) ...
+  const AUTO_DOWNSHIFT_OVER_IDLE = 1.15;            // ... but never lets it fall this close to idle
+  const AUTO_GEAR_SPARE_SHARE = 500 / 6500;         // picking a gear: this much above the downshift point
+  const AUTO_KICKDOWN_SHARE = 2500 / 6500;          // floored below this (2500 rpm) ...
   const AUTO_KICKDOWN_DELAY = 1.5;                  // ... for this many seconds drops a gear
-  const AUTO_TOP_GEAR_RPM = 5350;                   // the engine is held here in 5th
-  const AUTO_TOP_GEAR_EASE = 200;                   // rpm over which the throttle is eased off
+  const AUTO_TOP_GEAR_SHARE = 5350 / 6500;          // the engine is held here in 5th (5350 rpm)
+  const AUTO_TOP_GEAR_EASE = 200 / 6500;            // over this the throttle is eased off (200 rpm)
 
   // The gear one step up (+1) or down (-1) from `gear` in `order`, stopping at the ends.
   function stepGear(order, gear, direction) {
@@ -93,10 +97,17 @@
       else if (!FORWARD_GEARS.includes(this.car.gear)) this.car.setGear(this.gearForSpeed());
     }
 
+    // The engine speed below which the automatic drops a gear.
+    get downshiftRpm() {
+      const spec = this.car.spec;
+      return Math.max(AUTO_DOWNSHIFT_SHARE * spec.redlineRpm, AUTO_DOWNSHIFT_OVER_IDLE * spec.idleRpm);
+    }
+
     // The highest gear that keeps the engine comfortably turning at the current speed.
     gearForSpeed() {
+      const wanted = this.downshiftRpm + AUTO_GEAR_SPARE_SHARE * this.car.spec.redlineRpm;
       for (const gear of ['5', '4', '3', '2']) {
-        if (this.car.rpmInGear(gear) >= AUTO_DOWNSHIFT_RPM + 500) return gear;
+        if (this.car.rpmInGear(gear) >= wanted) return gear;
       }
       return '1';
     }
@@ -116,20 +127,21 @@
         return throttle;
       }
 
+      const redline = car.spec.redlineRpm, upshiftRpm = AUTO_UPSHIFT_SHARE * redline;
       const gear = Number(car.gear);
       const lowerGearRpm = gear > 1 ? car.rpmInGear(String(gear - 1)) : Infinity;
-      if (gear < 5 && car.rpm >= AUTO_UPSHIFT_RPM) {
+      if (gear < 5 && car.rpm >= upshiftRpm) {
         this.startShift(gear + 1);
-      } else if (gear > 1 && car.rpmInGear(car.gear) < AUTO_DOWNSHIFT_RPM) {
+      } else if (gear > 1 && car.rpmInGear(car.gear) < this.downshiftRpm) {
         this.startShift(gear - 1);
       } else {
-        const floored = throttle >= 0.9 && car.rpm < AUTO_KICKDOWN_RPM && lowerGearRpm < AUTO_UPSHIFT_RPM;
+        const floored = throttle >= 0.9 && car.rpm < AUTO_KICKDOWN_SHARE * redline && lowerGearRpm < upshiftRpm;
         this.flooredLow = floored ? this.flooredLow + dt : 0;
         if (this.flooredLow >= AUTO_KICKDOWN_DELAY) this.startShift(gear - 1);
       }
 
       if (car.gear === '5') {
-        const room = (AUTO_TOP_GEAR_RPM - car.rpm) / AUTO_TOP_GEAR_EASE;
+        const room = (AUTO_TOP_GEAR_SHARE * redline - car.rpm) / (AUTO_TOP_GEAR_EASE * redline);
         return throttle * Math.max(0, Math.min(1, room));
       }
       return throttle;
@@ -150,6 +162,6 @@
 
   Object.assign(ED, {
     Gearbox, stepGear, MANUAL_ORDER, AUTO_ORDER,
-    AUTO_UPSHIFT_RPM, AUTO_SHIFT_TIME, AUTO_KICKDOWN_DELAY, AUTO_TOP_GEAR_RPM,
+    AUTO_UPSHIFT_SHARE, AUTO_SHIFT_TIME, AUTO_KICKDOWN_DELAY, AUTO_TOP_GEAR_SHARE,
   });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});
