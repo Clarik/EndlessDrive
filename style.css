@@ -8,6 +8,10 @@ kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4
   text-align: center; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 #message.visible { opacity: 1; }
 
+#lock-note { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); padding: 6px 14px;
+  border-radius: 6px; background: rgba(0, 0, 0, 0.6); font-size: 14px; pointer-events: none; }
+#lock-note.hidden { display: none; }
+
 #help { position: fixed; top: 218px; left: 16px; width: 340px; padding: 4px 16px 12px;
   background: rgba(0, 0, 0, 0.6); border-radius: 8px; font-size: 14px; line-height: 1.45; }
 #help.hidden { display: none; }

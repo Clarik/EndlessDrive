@@ -1,5 +1,6 @@
-// The H-pattern gear stick. Hold Shift and move the mouse to move the stick through
-// the gate; let go of Shift to put the car in whatever gear the stick is in.
+// The H-pattern gear stick. Hold Shift and flick the mouse towards a gear; let go of
+// Shift to put the car in that gear. The stick then springs back to the middle, so
+// every gear change starts from the same place and needs only a short flick.
 //
 //    1   3   5        Stick position in gate units:
 //    |   |   |          x: -1 left column, 0 middle, +1 right column
@@ -13,61 +14,56 @@
     { gear: '1', x: -1, y: 1 }, { gear: '3', x: 0, y: 1 }, { gear: '5', x: 1, y: 1 },
     { gear: '2', x: -1, y: -1 }, { gear: '4', x: 0, y: -1 }, { gear: 'R', x: 1, y: -1 },
   ];
-  const RAIL_TOLERANCE = 0.15;      // how far off the neutral rail the stick can still go sideways
-  const COLUMN_TOLERANCE = 0.12;    // how close to a column the stick must be to go up or down
-  const ENGAGE_DEPTH = 0.8;         // how far up or down the stick must be to be in gear
-  const PIXELS_PER_UNIT = 50;
+  const PIXELS_PER_UNIT = 30;       // mouse pixels to move the stick one gate unit
+  const ENGAGE_DEPTH = 0.8;         // how far up or down the stick must be to be in a gear
+  const RAIL_DEPTH = 0.4;           // pulled back closer than this, the stick can go sideways again
+  const COLUMN_EDGE = 0.5;          // sideways past this picks the left or right column
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
-  // Moves the stick by (dx, dy) gate units, keeping it inside the H.
-  // Sideways moves only work on the neutral rail; the stick can only leave the rail
-  // up or down when it is lined up with a column.
-  function moveStick(stick, dx, dy) {
-    let { x, y } = stick;
-    if (Math.abs(y) <= RAIL_TOLERANCE) x = clamp(x + dx, -1, 1);
-    const column = Math.round(x);
-    y = clamp(y + dy, -1, 1);
-    if (Math.abs(x - column) > COLUMN_TOLERANCE) {
-      y = clamp(y, -RAIL_TOLERANCE, RAIL_TOLERANCE);    // between columns: stay on the rail
-    } else if (Math.abs(y) > RAIL_TOLERANCE) {
-      x = column;                                        // in a column: stay in line with it
-    }
-    return { x, y };
-  }
+  const columnOf = x => (x < -COLUMN_EDGE ? -1 : x > COLUMN_EDGE ? 1 : 0);
 
   function gearAt(stick) {
     if (Math.abs(stick.y) < ENGAGE_DEPTH) return 'N';
-    const slot = GATE.find(g => g.x === Math.round(stick.x) && g.y === Math.sign(stick.y));
-    return slot ? slot.gear : 'N';
+    const column = columnOf(stick.x), row = Math.sign(stick.y);
+    return GATE.find(g => g.x === column && g.y === row).gear;
   }
 
   class Shifter {
     constructor() {
       this.stick = { x: 0, y: 0 };
+      this.column = null;           // the column the stick is locked into, once it is in a gear
       this.held = false;            // true while Shift is down; the clutch is in
     }
 
     grab() { this.held = true; }
 
-    // dxPx, dyPx: mouse movement in screen pixels (screen y grows downwards).
+    // dxPx, dyPx: mouse movement in pixels (screen y grows downwards).
+    // The stick goes where the mouse pushes it. Once it reaches a gear it is locked
+    // into that column, so pushing on keeps the gear instead of drifting sideways.
     move(dxPx, dyPx) {
       if (!this.held) return;
-      this.stick = moveStick(this.stick, dxPx / PIXELS_PER_UNIT, -dyPx / PIXELS_PER_UNIT);
+      let { x, y } = this.stick;
+      if (this.column === null) x = clamp(x + dxPx / PIXELS_PER_UNIT, -1, 1);
+      y = clamp(y - dyPx / PIXELS_PER_UNIT, -1, 1);
+      if (this.column === null && Math.abs(y) >= ENGAGE_DEPTH) this.column = columnOf(x);
+      if (this.column !== null && Math.abs(y) < RAIL_DEPTH) this.column = null;
+      if (this.column !== null) x = this.column;
+      this.stick = { x, y };
     }
 
-    // Returns the gear to engage.
+    // Returns the gear to engage, and puts the stick back in the middle.
     release() {
-      this.held = false;
-      return gearAt(this.stick);
+      const gear = gearAt(this.stick);
+      this.reset();
+      return gear;
     }
 
-    // Used when the car is put back on the road.
     reset() {
       this.stick = { x: 0, y: 0 };
+      this.column = null;
       this.held = false;
     }
   }
 
-  Object.assign(ED, { Shifter, moveStick, gearAt, GATE });
+  Object.assign(ED, { Shifter, gearAt, GATE, SHIFTER_PIXELS_PER_UNIT: PIXELS_PER_UNIT });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

@@ -41,6 +41,8 @@
   let cockpitView = false;
   const controls = ED.setupInput({
     wheel, shifter,
+    lockTarget: renderer.domElement,
+    onLockChange: locked => hud.setPointerLocked(locked),
     onGearChosen: gear => car.setGear(gear),
     onToggleView: () => { cockpitView = !cockpitView; },
     onToggleHelp: () => hud.toggleHelp(),

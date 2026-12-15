@@ -12,7 +12,7 @@
         speed: $('speed'), gear: $('gear'), rpmBar: $('rpm-bar'), rpmText: $('rpm-text'),
         distance: $('distance'), handbrake: $('handbrake'), message: $('message'),
         wheel: $('wheel-turn'), shifter: $('shifter'), knob: $('stick-knob'),
-        help: $('help'), helpButton: $('help-button'),
+        help: $('help'), helpButton: $('help-button'), lockNote: $('lock-note'),
       };
       this.gearLabels = {};
       for (const slot of ED.GATE) this.gearLabels[slot.gear] = $('gate-' + slot.gear);
@@ -25,6 +25,10 @@
     toggleHelp() {
       const hidden = this.el.help.classList.toggle('hidden');
       this.el.helpButton.textContent = hidden ? 'Show controls (H)' : 'Hide controls (H)';
+    }
+
+    setPointerLocked(locked) {
+      this.el.lockNote.classList.toggle('hidden', locked);
     }
 
     update({ car, wheel, shifter, distance, handbrake, message }) {
@@ -42,7 +46,8 @@
       e.shifter.classList.toggle('active', shifter.held);
       e.knob.setAttribute('cx', 70 + shifter.stick.x * STICK_SCALE);
       e.knob.setAttribute('cy', 70 - shifter.stick.y * STICK_SCALE);
-      const selected = ED.gearAt(shifter.stick);
+      // While Shift is held, light up the gear the stick is in; otherwise the gear in use.
+      const selected = shifter.held ? ED.gearAt(shifter.stick) : car.gear;
       for (const [gear, label] of Object.entries(this.gearLabels)) {
         label.classList.toggle('selected', gear === selected);
       }

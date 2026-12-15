@@ -2,64 +2,74 @@ const test = require('node:test');
 const assert = require('node:assert');
 const ED = require('./load');
 
-// Moves the stick in small mouse steps, like a real drag.
-function drag(shifter, dxPx, dyPx, steps = 20) {
+// Moves the stick in small mouse steps, like a real flick.
+function flick(shifter, dxPx, dyPx, steps = 10) {
   for (let i = 0; i < steps; i++) shifter.move(dxPx / steps, dyPx / steps);
 }
 
-test('starts in neutral', () => {
+function shiftTo(dxPx, dyPx) {
   const s = new ED.Shifter();
   s.grab();
-  assert.strictEqual(s.release(), 'N');
+  flick(s, dxPx, dyPx);
+  return s.release();
+}
+
+test('starts in neutral', () => {
+  assert.strictEqual(shiftTo(0, 0), 'N');
 });
 
-test('left then up puts it in 1st; down from there is 2nd', () => {
+test('a short flick from the middle reaches every gear', () => {
+  const step = ED.SHIFTER_PIXELS_PER_UNIT;        // one gate unit
+  assert.strictEqual(shiftTo(-step, -step), '1');
+  assert.strictEqual(shiftTo(-step, step), '2');
+  assert.strictEqual(shiftTo(0, -step), '3');
+  assert.strictEqual(shiftTo(0, step), '4');
+  assert.strictEqual(shiftTo(step, -step), '5');
+  assert.strictEqual(shiftTo(step, step), 'R');
+  assert.ok(step <= 40, 'a whole gear change needs only a few centimetres of mouse');
+});
+
+test('after a gear change the stick is back in the middle', () => {
   const s = new ED.Shifter();
   s.grab();
-  drag(s, -50, 0);
-  drag(s, 0, -50);       // screen up
+  flick(s, -40, -40);
   assert.strictEqual(s.release(), '1');
+  assert.deepStrictEqual(s.stick, { x: 0, y: 0 });
+  assert.strictEqual(s.held, false);
   s.grab();
-  drag(s, 0, 100);
+  flick(s, -40, 40);       // 1st to 2nd is the same short flick down-left from the middle
   assert.strictEqual(s.release(), '2');
 });
 
-test('straight up from neutral is 3rd, right and down is reverse', () => {
+test('pushing further than needed does not slide into another gear', () => {
+  assert.strictEqual(shiftTo(10, -300), '3');     // slightly crooked, long push up
+  assert.strictEqual(shiftTo(-500, -500), '1');   // a big overshoot is clamped to the gate
+});
+
+test('once in a gear the stick cannot slide sideways', () => {
   const s = new ED.Shifter();
   s.grab();
-  drag(s, 0, -50);
+  flick(s, 0, -40);        // 3rd
+  flick(s, 80, 0);         // tries to slide across to 5th
   assert.strictEqual(s.release(), '3');
+});
+
+test('pulling back to the rail lets you pick another gear in the same move', () => {
+  const s = new ED.Shifter();
   s.grab();
-  drag(s, 0, 50);        // back to neutral
-  drag(s, 50, 0);
-  drag(s, 0, 50);
+  flick(s, 0, -40);        // 3rd
+  flick(s, 0, 40);         // back to neutral
+  flick(s, 40, 0);
+  flick(s, 0, 40);
   assert.strictEqual(s.release(), 'R');
 });
 
-test('the stick cannot move sideways while in a gear', () => {
-  const s = new ED.Shifter();
-  s.grab();
-  drag(s, 0, -50);       // 3rd
-  drag(s, 60, 0);        // tries to slide across to 5th
-  assert.strictEqual(s.release(), '3');
-});
-
-test('a diagonal move from neutral finds the gear', () => {
-  const s = new ED.Shifter();
-  s.grab();
-  drag(s, -80, -80);
-  assert.strictEqual(s.release(), '1');
-});
-
 test('letting go half way leaves the car in neutral', () => {
-  const s = new ED.Shifter();
-  s.grab();
-  drag(s, 0, -20);
-  assert.strictEqual(s.release(), 'N');
+  assert.strictEqual(shiftTo(0, -15), 'N');
 });
 
 test('mouse movement does nothing unless Shift is held', () => {
   const s = new ED.Shifter();
-  drag(s, -50, -50);
+  flick(s, -50, -50);
   assert.deepStrictEqual(s.stick, { x: 0, y: 0 });
 });

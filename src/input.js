@@ -3,12 +3,29 @@
 //   Shift held + move the mouse        : move the gear stick; release Shift to engage
 //   W / Up : throttle    S / Down : brake    Space : handbrake
 //   C : change camera    H : show or hide the controls hint
+// Clicking the game locks and hides the mouse pointer (Esc frees it), so the mouse can
+// keep moving without ever reaching the edge of the screen. If the browser refuses the
+// lock, the normal pointer is used instead.
 (function (ED) {
   'use strict';
 
-  function setupInput({ wheel, shifter, onGearChosen, onToggleView, onToggleHelp }) {
+  function setupInput({ wheel, shifter, lockTarget, onGearChosen, onToggleView, onToggleHelp, onLockChange }) {
     const keys = new Set();
     let lastX = null, lastY = null;
+    const locked = () => document.pointerLockElement === lockTarget;
+
+    function requestLock() {
+      if (locked() || !lockTarget.requestPointerLock) return;
+      try {
+        const request = lockTarget.requestPointerLock();
+        if (request && request.catch) request.catch(() => {});   // refused: keep the normal pointer
+      } catch (err) { /* refused: keep the normal pointer */ }
+    }
+    document.addEventListener('pointerlockchange', () => {
+      lastX = lastY = null;
+      onLockChange(locked());
+    });
+    document.addEventListener('pointerlockerror', () => onLockChange(false));
 
     window.addEventListener('keydown', e => {
       if (e.key === 'Shift') {
@@ -36,17 +53,20 @@
     window.addEventListener('mousedown', e => {
       if (e.button !== 0 || e.target.closest('button')) return;
       e.preventDefault();
+      requestLock();
       if (!shifter.held) wheel.grab();
     });
 
     window.addEventListener('mousemove', e => {
-      if (lastX !== null) {
-        const dx = e.clientX - lastX, dy = e.clientY - lastY;
-        if (shifter.held) shifter.move(dx, dy);
-        else wheel.drag(dx);
+      let dx = 0, dy = 0;
+      if (locked()) {
+        dx = e.movementX; dy = e.movementY;
+      } else if (lastX !== null) {
+        dx = e.clientX - lastX; dy = e.clientY - lastY;
       }
-      lastX = e.clientX;
-      lastY = e.clientY;
+      if (!locked()) { lastX = e.clientX; lastY = e.clientY; }
+      if (shifter.held) shifter.move(dx, dy);
+      else wheel.drag(dx);
     });
 
     window.addEventListener('mouseup', e => { if (e.button === 0) wheel.release(); });
