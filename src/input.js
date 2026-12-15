@@ -75,11 +75,11 @@
       else this.shifter.move(dx, dy);
     }
 
-    // Called every frame: A and D turn the wheel in mode 2.
-    update(dt) {
+    // Called every frame: A and D turn the wheel in mode 2, more gently at speed.
+    update(dt, speedKmh = 0) {
       if (this.mode !== KEY_STEERING) return;
       const direction = (this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0);
-      this.wheel.steerWithKeys(direction, dt);
+      this.wheel.steerWithKeys(direction, dt, speedKmh);
     }
 
     // Lets go of everything, for when the window loses focus.

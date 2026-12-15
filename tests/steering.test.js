@@ -69,3 +69,30 @@ test('let go of the key and the wheel eases back to centre', () => {
   for (let i = 0; i < 300; i++) { wheel.steerWithKeys(0, 1 / 60); wheel.update(1 / 60); }
   assert.strictEqual(wheel.angle, 0);
 });
+
+test('A and D turn the wheel much less, and more slowly, at high speed', () => {
+  const holdD = (speedKmh, seconds) => {
+    const wheel = new ED.SteeringWheel();
+    for (let t = 0; t < seconds; t += 1 / 60) wheel.steerWithKeys(1, 1 / 60, speedKmh);
+    return wheel.angle;
+  };
+  assert.strictEqual(holdD(20, 3), ED.MAX_WHEEL_ANGLE);
+  const fastLimit = holdD(150, 3);
+  assert.ok(fastLimit < ED.MAX_WHEEL_ANGLE * 0.25, `limit at 150 km/h: ${fastLimit}`);
+  assert.ok(holdD(150, 0.1) < holdD(20, 0.1) * 0.3, 'turns more slowly at speed');
+  assert.ok(holdD(90, 3) > fastLimit && holdD(90, 3) < ED.MAX_WHEEL_ANGLE, 'eases in between');
+});
+
+test('speeding up while holding D brings the wheel back to the lower limit', () => {
+  const wheel = new ED.SteeringWheel();
+  for (let t = 0; t < 2; t += 1 / 60) wheel.steerWithKeys(1, 1 / 60, 20);
+  for (let t = 0; t < 3; t += 1 / 60) wheel.steerWithKeys(1, 1 / 60, 160);
+  assert.ok(Math.abs(wheel.angle - ED.MAX_WHEEL_ANGLE * ED.keySteeringShare(160)) < 1);
+});
+
+test('mouse steering is not limited by speed', () => {
+  const wheel = new ED.SteeringWheel();
+  wheel.grab();
+  wheel.drag(1000);
+  assert.strictEqual(wheel.angle, ED.MAX_WHEEL_ANGLE);
+});

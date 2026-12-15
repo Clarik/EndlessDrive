@@ -105,7 +105,7 @@
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
-    controls.update(dt);
+    controls.update(dt, car.speedKmh);
     wheel.update(dt);
     const surface = track.surfaceAt(car.x, car.z);
     const throttle = gearbox.update(dt, controls.throttle);
