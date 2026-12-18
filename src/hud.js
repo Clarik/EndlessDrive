@@ -53,6 +53,7 @@
         ['P', 'self-driving on / off'],
         ['T', gearbox.automatic ? 'manual gearbox' : 'automatic gearbox'],
         ['C', 'camera'],
+        ...(this.sound ? [['- / +', `volume: ${this.sound.percent}%`], ['0', this.sound.muted ? 'sound on' : 'sound off']] : []),
         ['H', 'hide this'],
       ];
       this.el.helpTitle.textContent = (mouseSteering ? 'Mode 1' : 'Mode 2') + (gearbox.automatic ? ' · Auto' : ' · Manual');
@@ -67,6 +68,35 @@
       for (const [gear, label] of Object.entries(this.gearLabels)) {
         label.textContent = !gearbox.automatic ? gear : gear === '3' ? 'D' : gear === 'R' ? 'R' : '';
       }
+    }
+
+    // The sound panel: a mute button and a volume slider. onChange runs after either changes the settings.
+    bindSound(settings, onChange) {
+      const $ = id => document.getElementById(id);
+      this.sound = settings;
+      Object.assign(this.el, { sound: $('sound'), soundMute: $('sound-mute'), soundVolume: $('sound-volume'), soundValue: $('sound-value') });
+      this.el.soundMute.addEventListener('click', () => {
+        settings.toggleMute();
+        this.el.soundMute.blur();       // so Space stays the handbrake
+        onChange();
+      });
+      this.el.soundVolume.addEventListener('input', () => {
+        settings.setVolume(Number(this.el.soundVolume.value) / 100);
+        onChange();
+      });
+      // Let go of the slider so the arrow keys and Space drive again.
+      this.el.soundVolume.addEventListener('change', () => this.el.soundVolume.blur());
+      this.showSound();
+    }
+
+    showSound() {
+      const s = this.sound, e = this.el;
+      if (!s) return;
+      e.soundMute.textContent = s.silent ? '\u{1F507}' : '\u{1F50A}';     // speaker off / on
+      e.soundMute.title = s.muted ? 'Sound on (0)' : 'Sound off (0)';
+      if (Number(e.soundVolume.value) !== s.percent) e.soundVolume.value = s.percent;
+      e.soundValue.textContent = s.muted ? 'Muted' : s.percent + '%';
+      e.sound.classList.toggle('muted', s.muted);
     }
 
     setPointerLocked(locked) {

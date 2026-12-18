@@ -135,6 +135,8 @@ test('the tyres squeal in a handbrake slide and scrape along a fence', () => {
   assert.ok(sound.scrape.gain.gain.value > 0.3);
   car.touchingFence = false;
   run(sound, 0.1, { car, track });
+  assert.ok(sound.scrape.gain.gain.value > 0.3, 'it goes on between touches');
+  run(sound, 0.3, { car, track });
   assert.strictEqual(sound.scrape.gain.gain.value, 0);
 });
 

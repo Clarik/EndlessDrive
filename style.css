@@ -24,6 +24,13 @@ kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4
   background: rgba(0, 0, 0, 0.6); color: #f2f2f2; font-size: 13px; cursor: pointer; }
 #help-button:hover { background: rgba(40, 40, 40, 0.8); }
 
+#sound { position: fixed; top: 182px; right: 16px; display: flex; align-items: center; gap: 8px; padding: 4px 10px;
+  border-radius: 6px; background: rgba(0, 0, 0, 0.6); font-size: 13px; }
+#sound button { border: 0; background: none; color: #f2f2f2; font-size: 18px; line-height: 1; padding: 0; cursor: pointer; width: 22px; }
+#sound input { width: 110px; accent-color: #e8b23a; cursor: pointer; }
+#sound span { min-width: 3.6em; text-align: right; font-variant-numeric: tabular-nums; color: #ccc; }
+#sound.muted span { color: #ff5a4a; }
+
 #mode { position: fixed; bottom: calc(18px + clamp(70px, 12vh, 96px)); left: 50%; transform: translateX(-50%); padding: 4px 12px;
   max-width: 60vw; text-align: center; border-radius: 6px; background: rgba(0, 0, 0, 0.55);
   font-size: clamp(11px, 1.8vh, 13px); color: #ddd; }

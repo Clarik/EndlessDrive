@@ -68,6 +68,22 @@
   const rescue = new ED.RoadRescue();
   const hud = new ED.Hud();
 
+  // Sound starts with the first click or key press (browsers allow nothing sooner), and
+  // pauses while the tab is hidden. The volume is kept in the browser between visits.
+  function browserStorage() {
+    try { return window.localStorage; } catch (err) { return null; }
+  }
+  const soundSettings = new ED.SoundSettings(browserStorage());
+  const sound = new ED.GameSound({ settings: soundSettings });
+  function soundChanged() {
+    sound.applySettings();
+    hud.showSound();
+    hud.showControls(controls, gearbox, track);
+  }
+  hud.bindSound(soundSettings, soundChanged);
+  for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => sound.start(), true);
+  document.addEventListener('visibilitychange', () => sound.setHidden(document.hidden));
+
   // Start in the right-hand lane, facing along the road.
   car.placeAt(track.roadX(0) - track.roadHalfWidth / 2, 0, Math.atan(track.roadSlope(0)));
   placeChaseCamera();
@@ -146,6 +162,8 @@
     onPlayerInput: () => setSelfDriving(false),
     onToggleView: () => { cockpitView = !cockpitView; },
     onToggleHelp: () => hud.toggleHelp(),
+    onVolumeStep: direction => { soundSettings.step(direction); soundChanged(); },
+    onToggleMute: () => { soundSettings.toggleMute(); soundChanged(); },
   });
 
   function resize() {
@@ -231,18 +249,23 @@
     world.update(car.x, car.z);
     // Traffic moves and bumps before the trees and fence, so they get the last word.
     for (const hit of traffic.update(dt, car, (x, z) => world.treesNear(x, z))) {
+      sound.hit('vehicle', hit.closing);
       if (hit.closing < BUMP_MESSAGE_SPEED) continue;
       sinceBump = 0;
       bumpedInto = hit.vehicle.spec.name.toLowerCase();
     }
+    // How hard each hit sounds: the speed a tree took away, and the speed into the fence.
+    const speedBefore = Math.abs(car.speed);
     if (car.collideWithTrees(world.treesNear(car.x, car.z))) {
       sinceCrash = 0;
       autopilot.noteCrash();
     }
+    sound.hit('tree', speedBefore - Math.abs(car.speed));
     if (car.collideWithFence(track)) {     // every frame, so nothing gets past it
       sinceFenceHit = 0;
       autopilot.noteCrash();
     }
+    sound.hit('metal', car.fenceImpact);
     sinceCrash += dt;
     sinceFenceHit += dt;
     sinceBump += dt;
@@ -251,6 +274,10 @@
     if (rescue.update(dt, track.distanceFromRoad(car.x, car.z))) putCarOnRoad();
 
     ocean.update(dt, car);
+    sound.update(dt, {
+      car, track, traffic: traffic.active ? traffic : null,
+      throttle, brake: pedals.brake, handbrake: pedals.handbrake, surface,
+    });
     carModel.userData.sync(car);
     for (const vehicle of traffic.vehicles) vehicle.model.userData.sync(vehicle);
     placeCamera(dt);

@@ -18,6 +18,8 @@
   const TRAFFIC_VOICES = 4;       // the nearest vehicles in the traffic that are heard
   const TRAFFIC_RANGE = 150;      // metres
   const HIT_GAP = 0.15;           // seconds between two hit sounds of the same kind
+  const SCRAPE_HOLD = 0.25;       // seconds a scrape goes on after the last touch (a car rubbing
+                                  // a fence only touches it every few frames)
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const rand = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -192,6 +194,7 @@
       this.ctx = null;
       this.hidden = false;
       this.lastHit = {};
+      this.scrapeFor = 0;
       this.lastGear = null;
       this.vehicleId = null;
       this.courseId = null;
@@ -294,7 +297,8 @@
       this.rushingAir.set(now, ED.windLevel(speed), 700 + speed * 15);
       const skid = ED.skidLevel(car, { handbrake, brake });
       this.squeal.set(now, skid * 0.35, surface === 'road' ? 1100 + speed * 6 : 500, surface === 'road' ? 4 : 1);
-      this.scrape.set(now, car.touchingFence ? clamp(speed / 15, 0.08, 0.5) : 0, 2200 + speed * 30);
+      this.scrapeFor = car.touchingFence ? SCRAPE_HOLD : Math.max(0, this.scrapeFor - dt);
+      this.scrape.set(now, this.scrapeFor > 0 && speed > 0.5 ? clamp(speed / 15, 0.08, 0.5) : 0, 2200 + speed * 30);
 
       this.updateAround(now, car, track);
       this.updateTraffic(now, car, traffic);

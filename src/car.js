@@ -96,6 +96,7 @@
       this.turnRate = 0;            // radians per second, positive turns right
       this.crashes = 0;
       this.touchingFence = false;   // rubbing along a fence or guardrail (for the scrape sound)
+      this.fenceImpact = 0;         // m/s into the fence at the last check (for the hit sound)
       // The car never leaves the ground: y is always the ground height under its centre,
       // and pitch and roll come from the ground under the wheels. There is no flying.
       this.ground = null;           // anything with heightAt(x, z); null means flat
@@ -255,9 +256,11 @@
     // the vehicle's motion that went into the fence is taken away, so it scrapes along
     // the fence (or stops, if it hit it straight on). The fence is everything past a line,
     // not a thin wall, so even a very fast vehicle can't jump through it between frames.
-    // Returns true when it hit the fence hard. touchingFence says whether it touched it at all.
+    // Returns true when it hit the fence hard. touchingFence says whether it touched it at all,
+    // and fenceImpact how fast (m/s) it went into it.
     collideWithFence(track) {
       this.touchingFence = false;
+      this.fenceImpact = 0;
       const coast = track.fence;
       if (!coast) return false;
       const { circles, radius } = this.spec.body;
@@ -280,6 +283,7 @@
           const vx = Math.sin(travel) * this.speed, vz = Math.cos(travel) * this.speed;
           const into = vx * outX + vz * outZ;
           if (into <= 0) continue;
+          this.fenceImpact = Math.max(this.fenceImpact, into);
           if (into >= FENCE_CRASH_SPEED) hard = true;
           const ax = vx - into * outX, az = vz - into * outZ;
           const along = Math.hypot(ax, az) * FENCE_SCRAPE;

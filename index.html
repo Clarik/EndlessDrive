@@ -16,6 +16,12 @@
   </div>
   <button id="help-button">Hide controls (H)</button>
 
+  <div id="sound">
+    <button id="sound-mute" title="Sound on / off (0)" aria-label="Sound on / off">&#128266;</button>
+    <input id="sound-volume" type="range" min="0" max="100" step="5" aria-label="Volume">
+    <span id="sound-value">70%</span>
+  </div>
+
   <div id="mode"></div>
 
   <div id="dash">
@@ -66,6 +72,8 @@
   <script src="src/ocean.js"></script>
   <script src="src/carModel.js"></script>
   <script src="src/mirrors.js"></script>
+  <script src="src/sound.js"></script>
+  <script src="src/audio.js"></script>
   <script src="src/hud.js"></script>
   <script src="src/input.js"></script>
   <script src="src/main.js"></script>

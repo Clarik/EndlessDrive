@@ -6,7 +6,8 @@
 //                            move the mouse through the H gate, release Shift to engage.
 //
 // In both modes: W / Up gas, S / Down brake, Space handbrake, C camera, H controls hint,
-// T manual or automatic gearbox, K next kind of course, V next vehicle, P self-driving on or off.
+// T manual or automatic gearbox, K next kind of course, V next vehicle, P self-driving on or off,
+// 0 sound on or off, - and + (or = ) sound quieter and louder.
 // While the car drives itself, any steering, pedal or gear input hands control back.
 // Clicking the game locks and hides the mouse pointer (Esc frees it), so the mouse can
 // keep moving without ever reaching the edge of the screen. If the browser refuses the
@@ -23,14 +24,16 @@
   const KEYS_KEPT_FROM_PAGE = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 
   const isShift = code => code === 'ShiftLeft' || code === 'ShiftRight';
+  const VOLUME_KEYS = { Minus: -1, NumpadSubtract: -1, Equal: 1, NumpadAdd: 1 };
+  const MUTE_KEYS = ['Digit0', 'Numpad0'];
 
   // The controls themselves, without any browser events, so they can be tested.
   class Controls {
     constructor({ wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission,
-      onModeChange, onNextCourse, onNextVehicle, onToggleAutopilot, onPlayerInput }) {
+      onModeChange, onNextCourse, onNextVehicle, onToggleAutopilot, onPlayerInput, onVolumeStep, onToggleMute }) {
       Object.assign(this, {
         wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission, onModeChange,
-        onNextCourse, onNextVehicle, onToggleAutopilot, onPlayerInput,
+        onNextCourse, onNextVehicle, onToggleAutopilot, onPlayerInput, onVolumeStep, onToggleMute,
       });
       this.mode = MOUSE_STEERING;
       this.keys = new Set();
@@ -70,6 +73,8 @@
       if (code === 'KeyK' && this.onNextCourse) this.onNextCourse();
       if (code === 'KeyV' && this.onNextVehicle) this.onNextVehicle();
       if (code === 'KeyP' && this.onToggleAutopilot) this.onToggleAutopilot();
+      if (code in VOLUME_KEYS && this.onVolumeStep) this.onVolumeStep(VOLUME_KEYS[code]);
+      if (MUTE_KEYS.includes(code) && this.onToggleMute) this.onToggleMute();
       if (this.mode === MOUSE_STEERING && code === 'KeyE') this.onGearStep(1);
       if (this.mode === MOUSE_STEERING && code === 'KeyQ') this.onGearStep(-1);
     }
@@ -141,7 +146,7 @@
     window.addEventListener('keyup', e => controls.keyUp(e.code));
 
     window.addEventListener('mousedown', e => {
-      if (e.button !== 0 || e.target.closest('button')) return;
+      if (e.button !== 0 || e.target.closest('button, #sound')) return;     // the page's own buttons and the volume
       e.preventDefault();
       requestLock();
       controls.buttonDown();
