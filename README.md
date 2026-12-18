@@ -34,6 +34,7 @@ In both modes:
 | Self-driving | **P** turns it on and off; any steering, pedal or gear input also takes control back |
 | Camera | **C** switches between the chase view and the driver's seat |
 | Controls hint | **H** or the button on screen shows or hides it |
+| Sound | **0** turns it off and on; **-** and **+** (the **=** key) make it quieter and louder. The speaker button and slider at the top right do the same. |
 
 Gear stick layout (one gate unit is about 30 pixels of mouse movement):
 
@@ -131,6 +132,27 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
   or you are put back in the middle of the road, stopped and in neutral.
 - The rear-view and side mirrors are small live views behind the car.
 
+## Sound
+
+All sound is made by the game itself with the Web Audio API, so there are no sound
+files and it still works when opened from disk. Browsers only allow sound after a
+click or a key press, so it starts with the first one. It pauses while the tab is
+hidden. The volume (70% to start) and mute are kept in the browser for next time.
+
+- **Engine:** its note follows the revs and gets louder and brighter on the gas. Each
+  vehicle has its own: a buzzy, high motorbike, a smooth car, a deep SUV, and a low,
+  knocking diesel with a turbo whistle in the bus and the truck. A stalled engine dies away.
+- **Tyres and wind:** a rumble that changes on road, gravel and grass, rushing air at
+  speed, a squeal in handbrake slides and when running wide, a scrape along a fence
+  or guardrail, and a clunk on each gear change.
+- **Hits:** trees thud and crack, fences and guardrails clang, other vehicles crunch,
+  all louder the harder the hit.
+- **Around you:** gusty wind and birds on the forest and country courses, waves (from
+  the sea's side) and gulls on the Ocean road, strong wind on the Mountain road, and
+  the engines of the nearest traffic, rising as they come and falling as they pass.
+
+The numbers for each sound are in `src/sound.js`.
+
 ## Code
 
 Plain JavaScript files loaded with `<script>` tags, each adding to one shared
@@ -154,14 +176,16 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | `src/carModel.js` | The 3D model of each vehicle, in any paint colour for traffic |
 | `src/mirrors.js` | Rear-view and side mirrors |
 | `src/input.js` | The two control modes, keyboard and mouse, and the pointer lock |
-| `src/hud.js`, `src/main.js` | Dashboard and the frame loop |
+| `src/sound.js` | The numbers behind the sound: each engine's voice, tyre, wind and hit loudness, each course's background, and the volume setting |
+| `src/audio.js` | Makes the sounds from those numbers with the Web Audio API |
+| `src/hud.js`, `src/main.js` | Dashboard, the sound panel and the frame loop |
 
 `vendor/three/three.js` is three.js r187 turned into a single plain script by
 `tools/to-classic.js`, so the page works from disk without a server.
 
 ## Tests
 
-The game logic (road, hills, forest, steering, gear stick, gearboxes, control modes, vehicle physics, the sea fence and fish, the mountain and normal roads, traffic and bumps, self-driving with every vehicle and among traffic, rescue) has tests
+The game logic (road, hills, forest, steering, gear stick, gearboxes, control modes, vehicle physics, the sea fence and fish, the mountain and normal roads, traffic and bumps, self-driving with every vehicle and among traffic, rescue, and the sound, run against a stand-in for the browser's audio) has tests
 that run in Node.js 20 or newer:
 
 ```
