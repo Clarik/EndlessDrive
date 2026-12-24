@@ -104,7 +104,7 @@
   function putCarOnRoad() {
     const spot = ED.roadSpotNear(track, car);
     car.placeAt(spot.x, spot.z, spot.heading);
-    traffic.clearNear(spot.x, spot.z, 25);     // land clear of the traffic
+    traffic.clearNear(spot.x, spot.z);         // land clear of the traffic
     shifter.reset();
     gearbox.putInNeutral();
     wheel.release();

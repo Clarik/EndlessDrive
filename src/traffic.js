@@ -25,6 +25,7 @@
   const SPAWN_GAP = 35;             // metres kept clear around a new vehicle in its lane
   const SPAWN_EVERY = 0.4;          // seconds between tries to add a vehicle
   const MAX_VEHICLES = 12;
+  const LANDING_CLEAR = 50;         // metres cleared where the player is put down: room for a fast car to stop
   const LANE_EDGE_ROOM = 0.4;       // metres a wide vehicle keeps from the edge of the road
 
   // The mix of vehicles: share of the traffic, speed compared with a car, the most it
@@ -179,7 +180,7 @@
     }
 
     // Removes vehicles near a spot (where the player is put down), so it lands clear of them.
-    clearNear(x, z, radius = 20) {
+    clearNear(x, z, radius = LANDING_CLEAR) {
       this.vehicles = this.vehicles.filter(v => {
         if (Math.hypot(v.x - x, v.z - z) > radius) return true;
         this.removeVehicle(v);

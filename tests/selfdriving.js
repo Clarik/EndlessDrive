@@ -42,7 +42,7 @@ function selfDriving(courseId, { automatic = false, x, z = 0, heading, vehicle =
   function putOnRoad() {
     const spot = ED.roadSpotNear(track, car);
     car.placeAt(spot.x, spot.z, spot.heading);
-    if (traffic) traffic.clearNear(spot.x, spot.z, 25);
+    if (traffic) traffic.clearNear(spot.x, spot.z);
     gearbox.putInNeutral();
     pilot.reset();
     stats.rescues++;

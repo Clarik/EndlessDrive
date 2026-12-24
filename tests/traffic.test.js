@@ -184,3 +184,22 @@ test('a hit vehicle never goes through the mountain guardrail, and one that cann
   }
   assert.ok(!t2.vehicles.includes(stuck) && t2.stats.givenUp === 1);
 });
+
+test('a car put back on the road is not run into while it stands there', () => {
+  for (const courseId of ['country', 'mountain']) {
+    const track = ED.createTrack(SEED, courseId);
+    for (let n = 0; n < 25; n++) {
+      const traffic = new ED.Traffic(SEED + n), car = new ED.Car(), z = n * 311;
+      traffic.setTrack(track);
+      car.ground = track;
+      car.placeAt(track.roadX(z) + 100, z, 0);                 // lost in a field, traffic flowing by
+      for (let t = 0; t < 12; t += 1 / 30) traffic.update(1 / 30, car, null);
+      const spot = ED.roadSpotNear(track, car);
+      car.placeAt(spot.x, spot.z, spot.heading);
+      traffic.clearNear(spot.x, spot.z);
+      for (let t = 0; t < 6; t += 1 / 60) {
+        for (const hit of traffic.update(1 / 60, car, null)) assert.fail(`${courseId} ${n}: hit at ${(hit.closing * 3.6).toFixed(0)} km/h`);
+      }
+    }
+  }
+});
