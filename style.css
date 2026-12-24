@@ -3,7 +3,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; user-s
 canvas { display: block; }
 kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4px; font-size: 0.9em; }
 
-#message { position: fixed; top: 42%; left: 50%; transform: translate(-50%, -50%); max-width: 70vw;
+#message { position: fixed; top: 42%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 70vw; box-sizing: border-box;
   padding: 10px 18px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); font-size: clamp(14px, 2.6vh, 20px);
   text-align: center; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 #message.visible { opacity: 1; }
@@ -12,13 +12,13 @@ kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4
   border-radius: 6px; background: rgba(0, 0, 0, 0.6); font-size: 14px; pointer-events: none; }
 #lock-note.hidden { display: none; }
 
-#help { position: fixed; top: 218px; left: 16px; max-width: min(300px, 45vw); padding: 2px 12px 8px;
-  max-height: calc(100vh - 230px - min(200px, 26vh)); overflow-y: auto; box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.6); border-radius: 8px; font-size: clamp(11px, 1.9vh, 14px); line-height: 1.5; }
+#help { position: fixed; top: 218px; left: 16px; width: max-content; max-width: min(320px, 45vw); padding: 2px 12px 8px;
+  max-height: calc(100vh - 230px - min(200px, 26vh)); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #777 transparent; box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.6); border-radius: 8px; font-size: clamp(10.5px, 1.75vh, 14px); line-height: 1.45; }
 #help.hidden { display: none; }
 #help h2 { font-size: 1em; margin: 6px 0 2px; color: #e8b23a; }
 #help ul { list-style: none; padding: 0; margin: 0; }
-#help li { white-space: nowrap; }
+#help li { overflow-wrap: anywhere; }
 #help kbd { display: inline-block; min-width: 1.2em; text-align: center; margin-right: 6px; }
 #help-button { position: fixed; top: 182px; left: 16px; padding: 5px 10px; border: 0; border-radius: 6px;
   background: rgba(0, 0, 0, 0.6); color: #f2f2f2; font-size: 13px; cursor: pointer; }
@@ -26,17 +26,24 @@ kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4
 
 #sound { position: fixed; top: 182px; right: 16px; display: flex; align-items: center; gap: 8px; padding: 4px 10px;
   border-radius: 6px; background: rgba(0, 0, 0, 0.6); font-size: 13px; }
-#sound button { border: 0; background: none; color: #f2f2f2; font-size: 18px; line-height: 1; padding: 0; cursor: pointer; width: 22px; }
+#sound button { display: flex; border: 0; background: none; padding: 0; cursor: pointer; }
+#sound svg { width: 22px; height: 22px; }
+#sound .speaker { fill: #f2f2f2; }
+#sound .waves, #sound .cross { fill: none; stroke: #f2f2f2; stroke-width: 2; stroke-linecap: round; }
+#sound .cross, #sound.silent .waves { display: none; }
+#sound.silent .cross { display: inline; stroke: #ff5a4a; }
 #sound input { width: 110px; accent-color: #e8b23a; cursor: pointer; }
 #sound span { min-width: 3.6em; text-align: right; font-variant-numeric: tabular-nums; color: #ccc; }
 #sound.muted span { color: #ff5a4a; }
 
-#mode { position: fixed; bottom: calc(18px + clamp(70px, 12vh, 96px)); left: 50%; transform: translateX(-50%); padding: 4px 12px;
-  max-width: 60vw; text-align: center; border-radius: 6px; background: rgba(0, 0, 0, 0.55);
-  font-size: clamp(11px, 1.8vh, 13px); color: #ddd; }
+/* The dashboard, with the line about the mode above it, between the steering wheel and the gear stick. */
+#bottom { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
+  align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 2 * min(180px, 24vh) - 72px); }
+#mode { padding: 4px 12px; max-width: 760px; box-sizing: border-box; text-align: center; border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55); font-size: clamp(11px, 1.8vh, 13px); color: #ddd; }
 #mode.self-driving { background: rgba(20, 90, 160, 0.8); color: #fff; font-weight: 700; }
 
-#dash { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex;
+#dash { display: flex;
   align-items: center; gap: 18px; padding: 10px 20px; border-radius: 10px; background: rgba(0, 0, 0, 0.55); }
 .readout span { font-size: clamp(22px, 4.4vh, 34px); font-weight: 600; font-variant-numeric: tabular-nums; }
 .readout small { margin-left: 4px; color: #bbb; }
@@ -56,8 +63,9 @@ kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4
 #handbrake.on { color: #ff5a4a; }
 
 #steering { position: fixed; left: 24px; bottom: 18px; width: min(180px, 24vh); height: min(180px, 24vh); }
-#steering .rim { fill: none; stroke: #222; stroke-width: 16; }
-#steering .spoke { stroke: #333; stroke-width: 12; stroke-linecap: round; }
+#steering .rim-edge { fill: none; stroke: rgba(255, 255, 255, 0.4); stroke-width: 19; }
+#steering .rim { fill: none; stroke: #2b2e33; stroke-width: 16; }
+#steering .spoke { stroke: #3c4047; stroke-width: 12; stroke-linecap: round; }
 #steering .hub { fill: #2a2a2a; stroke: #555; stroke-width: 2; }
 #steering .marker { fill: #e8b23a; }
 
@@ -68,6 +76,14 @@ kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4
 #shifter text { fill: #bbb; font-size: 14px; font-weight: 700; text-anchor: middle; }
 #shifter text.selected { fill: #e8b23a; }
 #stick-knob { fill: #ddd; stroke: #111; stroke-width: 2; }
+
+/* Too narrow for all three side by side: the dashboard goes above the wheel and the gear stick. */
+@media (max-width: 780px), (max-width: 960px) and (min-height: 620px) {
+  #bottom { bottom: calc(30px + min(180px, 24vh)); max-width: 96vw; }
+  #dash { gap: 14px; padding: 8px 14px; }
+  .rpm { width: 120px; }
+  #help { max-height: calc(100vh - 230px - min(200px, 26vh) - 130px); }
+}
 
 /* No 3D graphics: only the message that says so. */
 .no-graphics > :not(#message) { display: none; }

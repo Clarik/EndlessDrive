@@ -54,12 +54,16 @@
     layout(width, height) {
       Object.assign(this.overlayCamera, { left: 0, right: width, top: height, bottom: 0 });
       this.overlayCamera.updateProjectionMatrix();
+      // In a narrow window they all shrink, so they still fit side by side.
+      const together = this.mirrors.reduce((sum, m) => sum + m.w, 0);
+      const fit = Math.min(1, Math.max(0.1, (width - 4 * MARGIN) / together));
       for (const m of this.mirrors) {
-        const top = height - MARGIN - m.h / 2;
+        const w = m.w * fit, top = height - MARGIN - (m.h * fit) / 2;
         const x = m.spec.name === 'rear' ? width / 2
-          : m.spec.name === 'left' ? MARGIN + m.w / 2
-            : width - MARGIN - m.w / 2;
-        m.holder.position.set(x, m.spec.name === 'rear' ? top : top - 40, 0);
+          : m.spec.name === 'left' ? MARGIN + w / 2
+            : width - MARGIN - w / 2;
+        m.holder.scale.set(fit, fit, 1);
+        m.holder.position.set(x, m.spec.name === 'rear' ? top : top - 40 * fit, 0);
       }
     }
 

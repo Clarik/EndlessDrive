@@ -17,25 +17,33 @@
   <button id="help-button">Hide controls (H)</button>
 
   <div id="sound">
-    <button id="sound-mute" title="Sound on / off (0)" aria-label="Sound on / off">&#128266;</button>
+    <button id="sound-mute" title="Sound on / off (0)" aria-label="Sound on / off">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 9 H7 L12 4.5 V19.5 L7 15 H3 Z" class="speaker"/>
+        <path d="M15 8.5 Q17.5 12 15 15.5 M17.8 6 Q22 12 17.8 18" class="waves"/>
+        <path d="M15.5 9 L21 15 M21 9 L15.5 15" class="cross"/>
+      </svg>
+    </button>
     <input id="sound-volume" type="range" min="0" max="100" step="5" aria-label="Volume">
     <span id="sound-value">70%</span>
   </div>
 
-  <div id="mode"></div>
-
-  <div id="dash">
-    <div class="readout"><span id="speed">0</span><small>km/h</small></div>
-    <div class="readout gear"><span id="gear">N</span><small id="transmission">MANUAL</small></div>
-    <div class="rpm">
-      <div class="rpm-track"><div id="rpm-bar"></div></div>
-      <div id="rpm-text">850 rpm</div>
+  <div id="bottom">
+    <div id="mode"></div>
+    <div id="dash">
+      <div class="readout"><span id="speed">0</span><small>km/h</small></div>
+      <div class="readout gear"><span id="gear">N</span><small id="transmission">MANUAL</small></div>
+      <div class="rpm">
+        <div class="rpm-track"><div id="rpm-bar"></div></div>
+        <div id="rpm-text">850 rpm</div>
+      </div>
+      <div class="readout small"><span id="distance">0.00 km</span><span id="handbrake">P</span></div>
     </div>
-    <div class="readout small"><span id="distance">0.00 km</span><span id="handbrake">P</span></div>
   </div>
 
   <svg id="steering" viewBox="0 0 200 200" aria-label="Steering wheel">
     <g id="wheel-turn">
+      <circle cx="100" cy="100" r="84" class="rim-edge"/>
       <circle cx="100" cy="100" r="84" class="rim"/>
       <path d="M100 100 L28 92 M100 100 L172 92 M100 100 L100 184" class="spoke"/>
       <circle cx="100" cy="100" r="20" class="hub"/>
@@ -43,14 +51,14 @@
     </g>
   </svg>
 
-  <svg id="shifter" viewBox="0 0 140 140" aria-label="Gear stick">
+  <svg id="shifter" viewBox="-4 -14 148 168" aria-label="Gear stick">
     <path d="M25 25 V115 M70 25 V115 M115 25 V115 M25 70 H115" class="gate"/>
-    <text id="gate-1" x="25" y="16">1</text>
-    <text id="gate-3" x="70" y="16">3</text>
-    <text id="gate-5" x="115" y="16">5</text>
-    <text id="gate-2" x="25" y="134">2</text>
-    <text id="gate-4" x="70" y="134">4</text>
-    <text id="gate-R" x="115" y="134">R</text>
+    <text id="gate-1" x="25" y="5">1</text>
+    <text id="gate-3" x="70" y="5">3</text>
+    <text id="gate-5" x="115" y="5">5</text>
+    <text id="gate-2" x="25" y="146">2</text>
+    <text id="gate-4" x="70" y="146">4</text>
+    <text id="gate-R" x="115" y="146">R</text>
     <circle id="stick-knob" cx="70" cy="70" r="10"/>
   </svg>
 

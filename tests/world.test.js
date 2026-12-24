@@ -229,3 +229,14 @@ test('the mirrors take turns: all at first, then never more than two pictures in
   }
   assert.deepStrictEqual(frames, ['rear left right', 'left right', 'rear', 'left right', 'rear']);
 });
+
+test('the mirrors never overlap or leave the screen, however narrow the window', () => {
+  const mirrors = new ED.Mirrors(null);
+  for (const width of [320, 500, 640, 720, 800, 1280, 2560]) {
+    mirrors.layout(width, 700);
+    const edges = mirrors.mirrors.map(m => ({ name: m.spec.name, left: m.holder.position.x - m.w * m.holder.scale.x / 2, right: m.holder.position.x + m.w * m.holder.scale.x / 2 }));
+    const [rear, left, right] = edges;
+    assert.ok(left.left >= 0 && right.right <= width, `${width}: off the screen`);
+    assert.ok(left.right < rear.left && rear.right < right.left, `${width}: overlapping`);
+  }
+});

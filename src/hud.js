@@ -47,7 +47,7 @@
         mouseSteering ? ['Hold mouse + drag', 'steer'] : ['A / D', 'steer'],
         ...gears,
         ['W / S', 'gas / brake'],
-        ['Space', 'handbrake (slides the rear at speed)'],
+        ['Space', 'handbrake, slides at speed'],
         ['M', 'switch mode'],
         ['V', `vehicle: ${gearbox.car.spec.name}`],
         ['K', `course: ${track.course.name}`],
@@ -56,7 +56,6 @@
         ['C', 'camera'],
         ['G', this.shadows ? 'shadows off' : 'shadows on'],
         ...(this.sound ? [['- / +', `volume: ${this.sound.percent}%`], ['0', this.sound.muted ? 'sound on' : 'sound off']] : []),
-        ['H', 'hide this'],
       ];
       this.el.helpTitle.textContent = (mouseSteering ? 'Mode 1' : 'Mode 2') + (gearbox.automatic ? ' · Auto' : ' · Manual');
       this.el.helpKeys.replaceChildren(...lines.map(([keys, action]) => {
@@ -94,7 +93,7 @@
     showSound() {
       const s = this.sound, e = this.el;
       if (!s) return;
-      e.soundMute.textContent = s.silent ? '\u{1F507}' : '\u{1F50A}';     // speaker off / on
+      e.sound.classList.toggle('silent', s.silent);      // draws the speaker crossed out
       e.soundMute.title = s.muted ? 'Sound on (0)' : 'Sound off (0)';
       if (Number(e.soundVolume.value) !== s.percent) e.soundVolume.value = s.percent;
       e.soundValue.textContent = s.muted ? 'Muted' : s.percent + '%';
@@ -111,7 +110,7 @@
       const mouseSteering = this.controls.mode === ED.MOUSE_STEERING;
       if (selfDriving) {
         return `SELF-DRIVING (P)  ·  ${this.vehicleName}  ·  ${this.courseName}  ·  ${gearbox.automatic ? 'AUTO ' : 'Manual '}${gearbox.label}` +
-          '  ·  Press P, steer, brake or gas to take over';
+          '  ·  steer, brake or gas to take over';
       }
       const mode = `${this.vehicleName} (V)  ·  ${this.courseName} (K)  ·  Mode ${this.controls.mode} (M)`;
       if (!gearbox.automatic) {
