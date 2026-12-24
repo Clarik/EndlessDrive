@@ -1,5 +1,5 @@
 // The sky and the light: a sky that is paler near the ground, with a sun and slow clouds,
-// the fog the land fades into, and the light of each course.
+// and the sunlight that casts shadows around the car.
 (function (ED) {
   'use strict';
 
@@ -9,6 +9,12 @@
   const MIST = 0.75;                // how far the clouds sink into the mist on a dark course
   const SUN_DIRECTION = [0.52, 0.76, 0.38];     // from the ground towards the sun
   const SUN_LIGHT = 1.4, SKY_LIGHT = 0.9;
+
+  // Shadows are drawn in a square that travels with the car, reaching further ahead than behind.
+  const SHADOW_HALF_SIZE = 70;      // metres from its middle to its edge
+  const SHADOW_AHEAD = 40;          // metres its middle is in front of the car
+  const SHADOW_PIXELS = 2048;
+  const SUN_DISTANCE = 150;         // metres from the middle of the square to where the light is drawn from
 
   // The sky is a big ball around the camera, drawn first and behind everything. Its colour
   // is worked out for each point from the direction it is seen in.
@@ -56,7 +62,16 @@
       this.skyLight = new THREE.HemisphereLight(0xdfefff, 0x34502a, SKY_LIGHT);
       this.sun = new THREE.DirectionalLight(0xfff2d6, SUN_LIGHT);
       this.sun.position.copy(this.sunDirection);
-      scene.add(this.skyLight, this.sun);
+      const shadow = this.sun.shadow;
+      shadow.mapSize.set(SHADOW_PIXELS, SHADOW_PIXELS);
+      Object.assign(shadow.camera, {
+        left: -SHADOW_HALF_SIZE, right: SHADOW_HALF_SIZE, top: SHADOW_HALF_SIZE, bottom: -SHADOW_HALF_SIZE,
+        near: 1, far: SUN_DISTANCE * 2,
+      });
+      shadow.camera.updateProjectionMatrix();
+      shadow.normalBias = 0.06;                 // keeps surfaces from shading themselves in stripes
+      shadow.bias = -0.0004;
+      scene.add(this.skyLight, this.sun, this.sun.target);
 
       this.uniforms = {
         horizon: { value: scene.background }, zenith: { value: new THREE.Color(ZENITH) },
@@ -88,9 +103,24 @@
       this.sun.intensity = SUN_LIGHT * light;
     }
 
-    // Moves the clouds.
-    update(dt) { this.uniforms.time.value += dt; }
+    set shadows(on) { this.sun.castShadow = on; }
+    get shadows() { return this.sun.castShadow; }
+
+    // Moves the clouds, and the square of shadows along with the car.
+    update(dt, car) {
+      this.uniforms.time.value += dt;
+      const THREE = globalThis.THREE, d = this.sunDirection;
+      const x = car.x + Math.sin(car.heading) * SHADOW_AHEAD, y = car.y || 0, z = car.z + Math.cos(car.heading) * SHADOW_AHEAD;
+      // Only in whole shadow pixels, sideways to the sun, or the edges of the shadows would crawl.
+      const side = new THREE.Vector3(0, 1, 0).cross(d).normalize(), up = new THREE.Vector3().crossVectors(d, side);
+      const pixel = (2 * SHADOW_HALF_SIZE) / SHADOW_PIXELS, snap = v => Math.round(v / pixel) * pixel;
+      const along = axis => x * axis.x + y * axis.y + z * axis.z;
+      const a = snap(along(side)), b = snap(along(up)), c = along(d);
+      const place = axis => a * side[axis] + b * up[axis] + c * d[axis];
+      this.sun.target.position.set(place('x'), place('y'), place('z'));
+      this.sun.position.copy(this.sun.target.position).addScaledVector(d, SUN_DISTANCE);
+    }
   }
 
-  ED.Sky = Sky;
+  Object.assign(ED, { Sky, SHADOW_HALF_SIZE, SHADOW_AHEAD, SHADOW_PIXELS });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

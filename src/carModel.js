@@ -127,6 +127,7 @@
       wheels.push({ pivot, wheel, front });
     }
 
+    vehicle.traverse(part => { if (part.isMesh) part.castShadow = part.receiveShadow = true; });
     vehicle.rotation.order = 'YXZ';               // turn, then tilt nose up or down, then lean
     vehicle.userData.spec = spec;
     vehicle.userData.sync = function (state) {

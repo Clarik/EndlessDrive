@@ -79,7 +79,15 @@
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.computeVertexNormals();
-    return new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  // Marks things that stand up from the ground: they cast shadows and catch those of others.
+  function shaded(...meshes) {
+    for (const mesh of meshes) mesh.castShadow = mesh.receiveShadow = true;
+    return meshes;
   }
 
   // One square cell of hilly ground: a grid of points at the ground height, with
@@ -121,6 +129,7 @@
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x0, 0, z0);
+    mesh.receiveShadow = true;
     return mesh;
   }
 
@@ -354,7 +363,7 @@
         posts.setMatrixAt(i, matrix.makeTranslation(x, t.heightAt(x, zz), zz - z0));
       }
       posts.computeBoundingSphere();
-      return [railMesh, posts];
+      return shaded(railMesh, posts);
     }
 
     buildTreeCell(cellX, cellZ) {
@@ -377,7 +386,7 @@
           mesh.setColorAt(i, colour.setHSL(0.08, 0.08, 0.38 + rock.shade * 0.15));
         });
         mesh.computeBoundingSphere();
-        group.add(mesh);
+        group.add(...shaded(mesh));
       }
       if (trees.length > 0) {
         const trunks = new THREE.InstancedMesh(this.trunkGeometry, this.materials.trunk, trees.length);
@@ -398,7 +407,7 @@
         });
         trunks.computeBoundingSphere();
         crowns.computeBoundingSphere();
-        group.add(trunks, crowns);
+        group.add(...shaded(trunks, crowns));
       }
       this.scene.add(group);
       return { trees: items, group };
@@ -424,7 +433,7 @@
       });
       walls.computeBoundingSphere();
       roofs.computeBoundingSphere();
-      group.add(walls, roofs);
+      group.add(...shaded(walls, roofs));
     }
 
     // Street lights: a pole, an arm over the edge of the road and a lamp.
@@ -447,7 +456,7 @@
         lamps.setMatrixAt(i, matrix.makeScale(0.7, 0.15, 0.35).premultiply(turn).setPosition(px + ax * 2.2, top - 0.3, pz + az * 2.2));
       });
       for (const mesh of [posts, arms, lamps]) mesh.computeBoundingSphere();
-      group.add(posts, arms, lamps);
+      group.add(...shaded(posts, arms), lamps);
     }
 
     dispose(group) {

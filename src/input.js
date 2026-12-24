@@ -7,7 +7,7 @@
 //
 // In both modes: W / Up gas, S / Down brake, Space handbrake, C camera, H controls hint,
 // T manual or automatic gearbox, K next kind of course, V next vehicle, P self-driving on or off,
-// 0 sound on or off, - and + (or = ) sound quieter and louder.
+// G shadows on or off, 0 sound on or off, - and + (or = ) sound quieter and louder.
 // While the car drives itself, any steering, pedal or gear input hands control back.
 // Clicking the game locks and hides the mouse pointer (Esc frees it), so the mouse can
 // keep moving without ever reaching the edge of the screen. If the browser refuses the
@@ -34,10 +34,11 @@
   // The controls themselves, without any browser events, so they can be tested.
   class Controls {
     constructor({ wheel, shifter, mode = MOUSE_STEERING, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission,
-      onModeChange, onNextCourse, onNextVehicle, onToggleAutopilot, onPlayerInput, onVolumeStep, onToggleMute }) {
+      onModeChange, onNextCourse, onNextVehicle, onToggleAutopilot, onPlayerInput, onVolumeStep, onToggleMute, onToggleShadows }) {
       Object.assign(this, {
         wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission, onModeChange,
         onNextCourse, onNextVehicle, onToggleAutopilot, onPlayerInput, onVolumeStep, onToggleMute,
+        onToggleShadows,
       });
       this.mode = mode;
       this.keys = new Set();
@@ -74,6 +75,7 @@
       if (code === 'KeyC') this.onToggleView();
       if (code === 'KeyH') this.onToggleHelp();
       if (code === 'KeyT') this.onToggleTransmission();
+      if (code === 'KeyG' && this.onToggleShadows) this.onToggleShadows();
       if (code === 'KeyK' && this.onNextCourse) this.onNextCourse();
       if (code === 'KeyV' && this.onNextVehicle) this.onNextVehicle();
       if (code === 'KeyP' && this.onToggleAutopilot) this.onToggleAutopilot();

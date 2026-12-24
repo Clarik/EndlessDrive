@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const ED = require('./load');
 
 const memory = (saved = {}) => ({ saved, getItem: k => (k in saved ? saved[k] : null), setItem(k, v) { saved[k] = v; } });
-const NEW_PLAYER = { vehicle: 'car', course: 'semi', automatic: false, mode: 1, cockpitView: false, helpHidden: false };
+const NEW_PLAYER = { vehicle: 'car', course: 'semi', automatic: false, mode: 1, cockpitView: false, helpHidden: false, shadows: null };
 
 test('a new player gets the usual start', () => {
   assert.deepStrictEqual(new ED.Choices(memory()).values, NEW_PLAYER);
@@ -12,7 +12,7 @@ test('a new player gets the usual start', () => {
 
 test('every choice is there again on the next visit', () => {
   const storage = memory();
-  const mine = { vehicle: 'truck', course: 'ocean', automatic: true, mode: 2, cockpitView: true, helpHidden: true };
+  const mine = { vehicle: 'truck', course: 'ocean', automatic: true, mode: 2, cockpitView: true, helpHidden: true, shadows: false };
   const first = new ED.Choices(storage);
   for (const [name, value] of Object.entries(mine)) first.set(name, value);
   assert.deepStrictEqual(new ED.Choices(storage).values, mine);

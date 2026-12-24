@@ -20,11 +20,24 @@
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.autoClear = false;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;     // drawn once a frame, not again for each mirror
   document.body.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
   const sky = new ED.Sky(scene);     // the sky, the fog and the light
   sky.setCourse(track.course);
+  sky.shadows = choices.get('shadows') !== false;
+
+  // Shadows cost the most to draw. Unless the player chose with G, they go off by
+  // themselves on a computer that can't keep up.
+  const frameRate = new ED.FrameRateWatch();
+  let notice = '', noticeFor = 0;
+  function setShadows(on) {
+    sky.shadows = on;
+    hud.shadows = on;
+    hud.showControls(controls, gearbox, track);
+  }
 
   const camera = new THREE.PerspectiveCamera(65, 1, 0.3, 400);
   const world = new ED.World(scene, track, SEED);
@@ -55,6 +68,7 @@
   const shifter = new ED.Shifter();
   const rescue = new ED.RoadRescue();
   const hud = new ED.Hud();
+  hud.shadows = sky.shadows;
   if (choices.get('helpHidden')) hud.toggleHelp();
 
   // Sound starts with the first click or key press (browsers allow nothing sooner), and
@@ -151,6 +165,11 @@
     onPlayerInput: () => setSelfDriving(false),
     onToggleView: () => { cockpitView = !cockpitView; choices.set('cockpitView', cockpitView); },
     onToggleHelp: () => hud.toggleHelp(),
+    onToggleShadows: () => {
+      choices.set('shadows', !sky.shadows);
+      setShadows(!sky.shadows);
+      showNotice(sky.shadows ? 'Shadows on' : 'Shadows off', 1.5);
+    },
     onVolumeStep: direction => { soundSettings.step(direction); soundChanged(); },
     onToggleMute: () => { soundSettings.toggleMute(); soundChanged(); },
   });
@@ -189,10 +208,13 @@
     camera.lookAt(cameraTarget);
   }
 
+  function showNotice(text, seconds) { notice = text; noticeFor = seconds; }
+
   function messageFor(surface, sinceCrash, sinceFenceHit, sinceBump, bumpedInto) {
     if (rescue.secondsLeft !== null) {
       return `Too far from the road! Turn back or you'll be put back on it in ${Math.ceil(rescue.secondsLeft)} s`;
     }
+    if (noticeFor > 0) return notice;
     if (autopilot.active) return autopilot.state === 'back' ? 'Self-driving: backing out' : '';
     if (car.stalled) {
       return controls.mode === ED.MOUSE_STEERING
@@ -214,6 +236,11 @@
 
   function frame(now) {
     const dt = ED.frameSeconds(now, lastTime);
+    if (sky.shadows && choices.get('shadows') === null && frameRate.tooSlow(now - lastTime)) {
+      setShadows(false);
+      showNotice('Shadows are off now, to keep the game smooth. G turns them back on', 6);
+    }
+    noticeFor -= dt;
     lastTime = now;
 
     let pedals;
@@ -263,7 +290,7 @@
     if (rescue.update(dt, track.distanceFromRoad(car.x, car.z))) putCarOnRoad();
 
     ocean.update(dt, car);
-    sky.update(dt);
+    sky.update(dt, car);
     sound.update(dt, {
       car, track, traffic: traffic.active ? traffic : null,
       throttle, brake: pedals.brake, handbrake: pedals.handbrake, surface,
@@ -272,6 +299,7 @@
     for (const vehicle of traffic.vehicles) vehicle.model.userData.sync(vehicle);
     placeCamera(dt);
 
+    renderer.shadowMap.needsUpdate = true;
     mirrors.renderViews(scene, car);
     renderer.clear();
     renderer.render(scene, camera);

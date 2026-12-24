@@ -54,6 +54,7 @@
         ['P', 'self-driving on / off'],
         ['T', gearbox.automatic ? 'manual gearbox' : 'automatic gearbox'],
         ['C', 'camera'],
+        ['G', this.shadows ? 'shadows off' : 'shadows on'],
         ...(this.sound ? [['- / +', `volume: ${this.sound.percent}%`], ['0', this.sound.muted ? 'sound on' : 'sound off']] : []),
         ['H', 'hide this'],
       ];

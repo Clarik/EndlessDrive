@@ -13,6 +13,7 @@
     mode: [1, v => v === 1 || v === 2],
     cockpitView: [false, yesOrNo],
     helpHidden: [false, yesOrNo],
+    shadows: [null, v => v === null || yesOrNo(v)],    // null: on, unless the computer can't keep up
   };
 
   class Choices {

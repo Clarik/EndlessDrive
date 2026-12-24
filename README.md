@@ -34,6 +34,7 @@ In both modes:
 | Self-driving | **P** turns it on and off; any steering, pedal or gear input also takes control back |
 | Camera | **C** switches between the chase view and the driver's seat |
 | Controls hint | **H** or the button on screen shows or hides it |
+| Shadows | **G** turns them off and on. Until you use it, they go off by themselves if the game runs below 30 frames a second. |
 | Sound | **0** turns it off and on; **-** and **+** (the **=** key) make it quieter and louder. The speaker button and slider at the top right do the same. |
 
 The game keeps your vehicle, course, gearbox, control mode, camera and whether the hint
@@ -163,7 +164,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 
 | File | What it does |
 | --- | --- |
-| `src/clock.js` | How much game time passes in each frame |
+| `src/clock.js` | How much game time passes in each frame, and whether the computer keeps up |
 | `src/terrain.js` | Smooth noise for the hills |
 | `src/track.js` | The six courses, where the road, path and dirt tracks are, the ground height, and what surface is under a point |
 | `src/forest.js` | Which trees, rocks, houses and street lights are in each 50 m square of the world |
@@ -176,7 +177,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | `src/car.js` | Engine, gears, automatic clutch, brakes, steering, tree crashes and the sea fence, for any vehicle |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
 | `src/traffic.js` | Two-way traffic: lanes, following, bumps with weight, getting back into the lane |
-| `src/sky.js` | The sky with its sun and clouds, the fog, and the light of each course |
+| `src/sky.js` | The sky with its sun and clouds, the fog, and the light and shadows of each course |
 | `src/world.js` | Builds and removes the hilly ground, fields, road, forest, rocks, houses, street lights, guardrails and far mountain peaks around the car |
 | `src/ocean.js` | The sea on the Ocean road: waves and fish |
 | `src/carModel.js` | The 3D model of each vehicle, in any paint colour for traffic |
