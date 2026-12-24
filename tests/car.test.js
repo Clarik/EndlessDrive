@@ -252,3 +252,50 @@ test('every thing the courses put beside the road has a name', () => {
   for (let z = 0; z < 30; z++) for (let x = -2; x < 3; x++) for (const item of ED.treesForCell(track, 20261215, x, z)) names.add(ED.obstacleName(item));
   assert.deepStrictEqual([...names].sort(), ['house', 'street light', 'tree']);
 });
+
+test('no vehicle can jump through a thin tree, however fast it goes and however slow the frames', () => {
+  const topSpeed = { car: 58, suv: 53, bus: 26, truck: 24, bike: 64 };      // m/s
+  for (const [id, speed] of Object.entries(topSpeed)) {
+    for (const fps of [144, 60, 30, 20]) {
+      for (let gap = 15; gap < 19; gap += 0.13) {
+        const car = new ED.Car(ED.VEHICLES[id]);
+        car.speed = speed;
+        const tree = { x: 0.2, z: gap, radius: 0.25 };
+        let crashed = false;
+        for (let i = 0; i < fps * 2 && !crashed; i++) {
+          car.update(1 / fps, idle, 'road');
+          crashed = car.collideWithTrees([tree]);
+        }
+        assert.ok(crashed && car.z < tree.z, `${id} at ${fps} fps went through a tree ${gap.toFixed(2)} m away`);
+        assert.strictEqual(car.speed, 0);
+      }
+    }
+  }
+});
+
+test('sliding sideways into a tree is a crash too', () => {
+  const slide = trees => {
+    const car = new ED.Car();
+    car.speed = 20;
+    car.slip = 1.1;                                 // pointing ahead, moving mostly to the left
+    let crashed = false;
+    for (let i = 0; i < 20; i++) { car.update(1 / 60, idle, 'road'); crashed = car.collideWithTrees(trees) || crashed; }
+    return { car, crashed };
+  };
+  const free = slide([]).car;
+  assert.ok(free.x > 3 && free.speed > 10, 'it does slide sideways');
+  const { car, crashed } = slide([{ x: free.x, z: free.z, radius: 0.4 }]);     // a tree in its way
+  assert.ok(crashed && car.speed === 0);
+});
+
+test('driving past close to a tree, or away from one it touches, is not a crash', () => {
+  const past = new ED.Car();
+  past.speed = 50;
+  for (let i = 0; i < 60; i++) { past.update(1 / 60, idle, 'road'); assert.ok(!past.collideWithTrees([{ x: 1.3, z: 20, radius: 0.3 }])); }
+  assert.ok(past.speed > 40);
+  const away = new ED.Car();
+  away.speed = 5;
+  away.update(1 / 60, idle, 'road');
+  assert.ok(!away.collideWithTrees([{ x: 0, z: -2.4, radius: 0.4 }]));
+  assert.ok(away.speed > 4);
+});

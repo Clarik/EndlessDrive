@@ -30,6 +30,7 @@
   };
 
   const CRASH_SPEED = 2;                // m/s; hitting a tree faster than this is a crash
+  const TREE_CHECK_STEP = 0.3;          // metres between checks for trees along the way it came
   // Past the grip limit the front tyres slide: turning the wheel further still turns the
   // vehicle a little more (so it keeps following the wheel), and scrubs off speed.
   const SLIDE_TURN_SHARE = 0.2;         // share of the extra steering that still turns it
@@ -95,6 +96,7 @@
       this.slip = 0;                // radians; the car travels towards heading + slip
       this.turnRate = 0;            // radians per second, positive turns right
       this.crashes = 0;
+      this.cameFrom = null;         // where it was before the last update, for the trees in between
       this.lastObstacle = null;     // the tree, rock, house or street light it last ran into
       this.touchingFence = false;   // rubbing along a fence or guardrail (for the scrape sound)
       this.fenceImpact = 0;         // m/s into the fence at the last check (for the hit sound)
@@ -210,6 +212,7 @@
       this.slip = Math.max(-MAX_SLIP, Math.min(MAX_SLIP, this.slip + (turnRate - pathTurnRate) * dt));
       this.speed = moveTowardsZero(this.speed, SLIP_SCRUB * Math.abs(Math.sin(this.slip)) * dt);
 
+      this.cameFrom = { x: this.x, z: this.z };
       const travel = this.heading + this.slip;
       this.x += Math.sin(travel) * this.speed * dt;
       this.z += Math.cos(travel) * this.speed * dt;
@@ -219,10 +222,35 @@
 
     // Pushes the car out of any tree it overlaps. A hit faster than CRASH_SPEED kills
     // all speed and, in 2nd to 5th, stalls the engine. Returns true on a crash.
+    // A fast vehicle moves a metre or more between frames, enough to jump past a thin tree,
+    // so the way it came since the last update is checked in short steps too.
     collideWithTrees(trees) {
-      const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
-      let crashed = false;
       const { circles, radius } = this.spec.body;
+      const toX = this.x, toZ = this.z, from = this.cameFrom || { x: toX, z: toZ };
+      this.cameFrom = null;
+      const moved = Math.hypot(toX - from.x, toZ - from.z), steps = Math.max(1, Math.ceil(moved / TREE_CHECK_STEP));
+      const reach = Math.max(...circles.map(Math.abs)) + radius + moved;
+      const near = trees.filter(t => Math.abs(t.x - toX) < reach + t.radius && Math.abs(t.z - toZ) < reach + t.radius);
+      let hit = null;
+      for (let i = 1; i <= steps && !hit && near.length > 0; i++) {
+        this.x = from.x + (toX - from.x) * (i / steps);
+        this.z = from.z + (toZ - from.z) * (i / steps);
+        hit = this.pushOutOfTrees(near);
+      }
+      if (hit === 'crash') {
+        this.crashes++;
+        if (!(this.gear === 'N' || LAUNCH_GEARS.includes(this.gear))) this.stall();
+      }
+      this.settle();
+      return hit === 'crash';
+    }
+
+    // One check where the car is now. Returns null (free, or only brushing past), 'stop' or 'crash'.
+    pushOutOfTrees(trees) {
+      const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+      const travel = this.heading + this.slip, tx = Math.sin(travel), tz = Math.cos(travel);   // sliding, it moves another way than it points
+      const { circles, radius } = this.spec.body;
+      let hit = null;
       for (const offset of circles) {
         for (const tree of trees) {
           const cx = this.x + fx * offset, cz = this.z + fz * offset;
@@ -236,20 +264,16 @@
           this.x += nx * (minDistance - dist);
           this.z += nz * (minDistance - dist);
 
-          const speedIntoTree = -(fx * nx + fz * nz) * this.speed;
+          const speedIntoTree = -(tx * nx + tz * nz) * this.speed;
           if (speedIntoTree > 0) {
-            if (speedIntoTree >= CRASH_SPEED) crashed = true;
+            if (speedIntoTree >= CRASH_SPEED) hit = 'crash';
+            else hit = hit || 'stop';
             this.lastObstacle = tree;
             this.speed = 0;
           }
         }
       }
-      if (crashed) {
-        this.crashes++;
-        if (!(this.gear === 'N' || LAUNCH_GEARS.includes(this.gear))) this.stall();
-      }
-      this.settle();
-      return crashed;
+      return hit;
     }
 
     // The ocean road's fence (and the mountain road's guardrail, track.fence): a solid
@@ -307,7 +331,7 @@
 
     // Puts the car down at a spot, stopped and in neutral with the engine running.
     placeAt(x, z, heading) {
-      Object.assign(this, { x, z, heading, speed: 0, slip: 0, turnRate: 0, gear: 'N', stalled: false, rpm: this.spec.idleRpm });
+      Object.assign(this, { x, z, heading, speed: 0, slip: 0, turnRate: 0, gear: 'N', stalled: false, rpm: this.spec.idleRpm, cameFrom: null });
       this.settle();
     }
   }
