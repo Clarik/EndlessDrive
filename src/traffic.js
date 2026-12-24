@@ -50,6 +50,7 @@
   const FOLLOW_MIN_GAP = 6;         // metres between bumpers when stopped behind something ...
   const FOLLOW_TIME_GAP = 1.6;      // ... plus this many seconds of travel when moving
   const FOLLOW_GAIN = 0.5;          // m/s of speed per metre the gap is off
+  const BRAKE_LIGHT_TIME = 0.4;     // seconds the brake lights stay on at least, so they don't flicker
   const LOOK_FOR_LEADER = 90;       // metres ahead it watches its lane
 
   // Bumps.
@@ -204,7 +205,7 @@
         paint: PAINTS[Math.floor(this.random() * PAINTS.length)],
         x: at.x, z: at.z, heading: laneHeading(track, at.z, dir), speed: 0,
         state: 'drive', vx: 0, vz: 0, spin: 0, wait: 0, rejoining: false, troubleFor: 0, knockedFor: 0,
-        turnRate: 0, wheelSteer: 0, wheelSpin: 0, slip: 0, y: 0, pitch: 0, roll: 0, grade: 0,
+        turnRate: 0, wheelSteer: 0, wheelSpin: 0, slip: 0, braking: false, brakeFor: 0, y: 0, pitch: 0, roll: 0, grade: 0,
       };
       v.speed = Math.min(v.cruise, this.bendSpeed(v));
       ED.settleOnGround(v, track);
@@ -270,6 +271,9 @@
       v.leader = leader;
       if (target > v.speed) v.speed = Math.min(target, v.speed + v.accel * dt);
       else v.speed = Math.max(target, v.speed - braking * dt);
+      // Brake lights: slowing down for real, or standing still behind something.
+      v.brakeFor = v.speed - target > 0.4 || (target < 0.3 && v.speed < 0.3) ? BRAKE_LIGHT_TIME : v.brakeFor - dt;
+      v.braking = v.brakeFor > 0;
 
       v.heading += curve * v.speed * dt;
       v.x += Math.sin(v.heading) * v.speed * dt;
@@ -287,6 +291,7 @@
     // After a bump: slide and spin to a stop, wait, turn round if it has to, then rejoin.
     recover(dt, v) {
       const track = this.track;
+      v.braking = true;
       if (v.state === 'knocked') {
         v.knockedFor += dt;
         v.x += v.vx * dt;

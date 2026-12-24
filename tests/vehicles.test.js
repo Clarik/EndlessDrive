@@ -156,3 +156,54 @@ test('each rear mirror camera sits behind its vehicle, so it sees the road and n
     assert.ok(lx > 0 && rx === -lx, id);
   }
 });
+
+// The colour of the lamps that light up, found by comparing the model before and after.
+const lampColours = model => { const c = new Set(); model.traverse(o => { if (o.isMesh && o.material.isMeshBasicMaterial) c.add(o.material.color.getHex()); }); return c; };
+
+test('the brake lights come on with the brake, and the reversing lights in reverse, on every vehicle', () => {
+  for (const id of ED.VEHICLE_ORDER) {
+    const model = ED.createVehicleModel(ED.VEHICLES[id]), state = { x: 0, z: 0, heading: 0, wheelSpin: 0, wheelSteer: 0, gear: '2' };
+    const look = more => { model.userData.sync({ ...state, ...more }); return lampColours(model); };
+    const brakeLight = 0xff3a24;
+    assert.ok(!look({ braking: false }).has(brakeLight), id);
+    assert.ok(look({ braking: true }).has(brakeLight), id);
+    assert.ok(!look({ braking: false }).has(brakeLight), id + ' off again');
+    if (id !== 'bike') assert.ok(look({ gear: 'R' }).has(0xffffff) && !look({}).has(0xffffff), id);
+  }
+});
+
+test('one vehicle braking does not light up another', () => {
+  const a = ED.createVehicleModel(ED.VEHICLES.car), b = ED.createVehicleModel(ED.VEHICLES.car);
+  a.userData.sync({ x: 0, z: 0, heading: 0, wheelSpin: 0, wheelSteer: 0, braking: true });
+  assert.ok(!lampColours(b).has(0xff3a24));
+});
+
+test('each model is as big as the vehicle it stands for, stands on its wheels, and takes few drawing steps', () => {
+  for (const id of ED.VEHICLE_ORDER) {
+    const v = ED.VEHICLES[id], model = ED.createVehicleModel(v), box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3()), half = Math.max(...v.body.circles) + v.body.radius;
+    assert.ok(Math.abs(size.x - 2 * v.halfWidth) < 0.35, `${id} is ${size.x.toFixed(2)} m wide`);
+    assert.ok(Math.abs(size.z - 2 * half) < 0.5, `${id} is ${size.z.toFixed(2)} m long`);
+    assert.ok(Math.abs(box.min.y) < 0.02, `${id} stands at ${box.min.y.toFixed(2)}`);
+    let meshes = 0;
+    model.traverse(o => { if (o.isMesh) { meshes++; for (const n of o.geometry.attributes.position.array) assert.ok(Number.isFinite(n)); } });
+    assert.ok(meshes <= 14, `${id}: ${meshes} meshes`);
+  }
+});
+
+test('traffic shows its brake lights when it slows down for someone, not while cruising', () => {
+  const track = ED.createTrack(20261215, 'country'), traffic = new ED.Traffic(1);
+  traffic.setTrack(track);
+  traffic.filled = true;
+  traffic.spawnWait = Infinity;
+  const v = traffic.addVehicle('car', 1, 0, 70), far = { ...new ED.Car(), spec: ED.VEHICLES.car, x: 0, z: -100, heading: 0, speed: 0 };
+  let lit = 0, frames = 0;
+  for (let t = 0; t < 6; t += 1 / 60) { traffic.spawnWait = Infinity; traffic.update(1 / 60, null, null); frames++; if (v.braking) lit++; }
+  assert.ok(lit / frames < 0.2, `lit ${lit} of ${frames} frames while cruising`);
+  const wall = traffic.addVehicle('truck', 1, v.z + 70, 0.01);
+  wall.speed = 0;
+  let sawLight = false;
+  for (let t = 0; t < 20; t += 1 / 60) { traffic.spawnWait = Infinity; traffic.update(1 / 60, null, null); if (v.speed > 5 && v.braking) sawLight = true; }
+  assert.ok(sawLight, 'never lit while slowing down');
+  assert.ok(v.speed < 0.5 && v.braking, 'and stays lit while it waits');
+});

@@ -306,6 +306,7 @@
       car, track, traffic: traffic.active ? traffic : null,
       throttle, brake: pedals.brake, handbrake: pedals.handbrake, surface,
     });
+    car.braking = pedals.brake > 0;
     carModel.userData.sync(car);
     for (const vehicle of traffic.vehicles) vehicle.model.userData.sync(vehicle);
     placeCamera(dt);
