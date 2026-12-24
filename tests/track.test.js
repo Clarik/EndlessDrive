@@ -180,3 +180,16 @@ test('hills grow away from the road, and the forest is the hilliest course', () 
   assert.ok(steepness.straight > 0.01, 'even the straight course has some hills');
   assert.ok(steepness.straight < steepness.semi && steepness.semi < steepness.forest, JSON.stringify(steepness));
 });
+
+test('asking about points in any order gives the same answers', () => {
+  // The track remembers its last answers to save work; that must never show.
+  for (const courseId of ED.COURSE_ORDER) {
+    const points = [];
+    for (let i = 0; i < 300; i++) points.push([Math.sin(i * 7.3) * 90, Math.round(Math.cos(i * 3.1) * 40) * 12.5]);
+    const ask = (track, [x, z]) => [track.heightAt(x, z), track.surfaceAt(x, z), track.isOpenGround(x, z, 2),
+      track.roadX(z), track.roadSlope(z), track.pathX(z), track.pathSlope(z)].join();
+    const one = ED.createTrack(5, courseId), rows = [...points].sort((a, b) => a[1] - b[1]);
+    for (const p of rows) ask(one, p);
+    for (const p of points) assert.strictEqual(ask(one, p), ask(ED.createTrack(5, courseId), p));
+  }
+});

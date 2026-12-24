@@ -10,8 +10,12 @@
 (function (ED) {
   'use strict';
 
-  const VIEW_CELLS = 3;           // road and tree cells drawn on each side of the car's cell
-  const GROUND_VIEW_CELLS = 4;    // ground reaches a little further, past the fog
+  // How far the world is built comes from the course's fog: just far enough that new pieces
+  // appear inside it, where they can't be seen.
+  const NEAR_CELLS = 1;           // cells around the car's own that are always built at once
+  const START_CELLS = 2;          // ... and right after a jump: a new course, or being put back on the road
+  const PIECES_PER_FRAME = 2;     // pieces built in each frame while driving ...
+  const SPREAD_FRAMES = 20;       // ... or more, to be done in about this many frames
   const GROUND_STEP = 2.5;        // metres between ground mesh points
   const ROAD_Y = 0.05, LINE_Y = 0.08, DIRT_Y = 0.04;   // lifted just above the ground
   const FENCE_POST_GAP = 2.5;     // metres between the sea fence's posts
@@ -120,6 +124,14 @@
     return mesh;
   }
 
+  // Three.js measures fog straight ahead, so things at the sides of the screen would show
+  // through it further away than those in the middle, and fade in and out as the view turns.
+  // This measures it from the camera to each point instead. (Set before anything is drawn.)
+  function useRoundFog() {
+    const chunks = globalThis.THREE.ShaderChunk;
+    chunks.fog_vertex = chunks.fog_vertex.replace('vFogDepth = - mvPosition.z;', 'vFogDepth = length( mvPosition.xyz );');
+  }
+
   class World {
     constructor(scene, track, seed) {
       const THREE = globalThis.THREE;
@@ -129,6 +141,9 @@
       this.roadPieces = new Map();   // z cell -> mesh group
       this.treeCells = new Map();    // "x,z" cell -> { trees, group }
       this.groundCells = new Map();  // "x,z" cell -> mesh
+      this.waiting = [];             // pieces in view still to be built, nearest first
+      this.centre = null;            // the car's cell at the last update
+      useRoundFog();
 
       // Road, paint and dirt are drawn just in front of the ground, so they never flicker.
       const onTop = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
@@ -169,6 +184,9 @@
       this.treeCells.clear();
       this.groundCells.clear();
       this.track = track;
+      this.waiting = [];
+      this.centre = null;
+      this.viewCells = Math.max(NEAR_CELLS, Math.ceil(track.course.fog[1] / ED.CELL_SIZE));
       if (this.peaks) { this.dispose(this.peaks); this.peaks = null; }
       if (track.course.peaks) this.peaks = this.buildPeaks();
     }
@@ -204,46 +222,71 @@
       return group;
     }
 
+    // Called every frame with the car's place. The first call on a course builds everything
+    // close by. The rest, and later the pieces coming into view, are built a few in each frame,
+    // nearest first, so the game never stops to build a whole row of them at once. What is
+    // right around the car is always there, because it runs into those trees.
     update(carX, carZ) {
       const cx = ED.cellOf(carX), cz = ED.cellOf(carZ);
       if (this.peaks) this.peaks.position.set(carX, this.track.roadHeight(carZ), carZ);
+      if (!this.centre || cx !== this.centre.x || cz !== this.centre.z) {
+        const jumped = !this.centre || Math.abs(cx - this.centre.x) > 1 || Math.abs(cz - this.centre.z) > 1;
+        this.centre = { x: cx, z: cz };
+        this.removeFarPieces();
+        this.waiting = this.missingPieces();
+        const atOnce = jumped ? START_CELLS : NEAR_CELLS;
+        while (this.waiting.length && this.waiting[0].ring <= atOnce) this.build(1);
+      }
+      if (this.waiting.length) this.build(Math.max(PIECES_PER_FRAME, Math.ceil(this.waiting.length / SPREAD_FRAMES)));
+    }
 
-      for (let z = cz - GROUND_VIEW_CELLS; z <= cz + GROUND_VIEW_CELLS; z++) {
-        for (let x = cx - GROUND_VIEW_CELLS; x <= cx + GROUND_VIEW_CELLS; x++) {
-          const key = x + ',' + z;
-          if (!this.groundCells.has(key)) {
-            const coloured = this.track.groundColourAt(x * ED.CELL_SIZE, z * ED.CELL_SIZE) !== null;
-            const mesh = groundMesh(this.track, x, z, coloured ? this.materials.colouredGround : this.materials.grass, coloured);
-            this.scene.add(mesh);
-            this.groundCells.set(key, mesh);
-          }
-        }
+    // Builds the next `count` pieces on the waiting list.
+    build(count) {
+      for (const { kind, x, z, key } of this.waiting.splice(0, count)) {
+        if (kind === 'ground') this.groundCells.set(key, this.buildGround(x, z));
+        else if (kind === 'road') this.roadPieces.set(z, this.buildRoadPiece(z));
+        else this.treeCells.set(key, this.buildTreeCell(x, z));
       }
-      for (const [key, mesh] of this.groundCells) {
-        const [x, z] = key.split(',').map(Number);
-        if (Math.abs(x - cx) > GROUND_VIEW_CELLS + 1 || Math.abs(z - cz) > GROUND_VIEW_CELLS + 1) {
-          this.dispose(mesh);
-          this.groundCells.delete(key);
-        }
-      }
+    }
 
-      for (let z = cz - VIEW_CELLS; z <= cz + VIEW_CELLS; z++) {
-        if (!this.roadPieces.has(z)) this.roadPieces.set(z, this.buildRoadPiece(z));
-        for (let x = cx - VIEW_CELLS; x <= cx + VIEW_CELLS; x++) {
+    // Everything in view that is not built yet, nearest first.
+    missingPieces() {
+      const { x: cx, z: cz } = this.centre, n = this.viewCells, list = [];
+      const add = (kind, x, z, key) => {
+        const dx = Math.abs(x - cx), dz = Math.abs(z - cz);
+        // Cells whose nearest corner is past the fog can't be seen, wherever the car is in its own cell.
+        const nearest = Math.hypot(Math.max(0, dx - 1), Math.max(0, dz - 1)) * ED.CELL_SIZE;
+        if (nearest < this.track.course.fog[1]) list.push({ kind, x, z, key, ring: Math.max(dx, dz), nearest });
+      };
+      for (let z = cz - n; z <= cz + n; z++) {
+        if (!this.roadPieces.has(z)) add('road', cx, z, z);
+        for (let x = cx - n; x <= cx + n; x++) {
           const key = x + ',' + z;
-          if (!this.treeCells.has(key)) this.treeCells.set(key, this.buildTreeCell(x, z));
+          if (!this.groundCells.has(key)) add('ground', x, z, key);
+          if (!this.treeCells.has(key)) add('trees', x, z, key);
         }
       }
-      for (const [z, piece] of this.roadPieces) {
-        if (Math.abs(z - cz) > VIEW_CELLS + 1) { this.dispose(piece); this.roadPieces.delete(z); }
-      }
-      for (const [key, cell] of this.treeCells) {
-        const [x, z] = key.split(',').map(Number);
-        if (Math.abs(x - cx) > VIEW_CELLS + 1 || Math.abs(z - cz) > VIEW_CELLS + 1) {
-          this.dispose(cell.group);
-          this.treeCells.delete(key);
+      return list.sort((a, b) => a.ring - b.ring || a.nearest - b.nearest);
+    }
+
+    // Throws away what is out of view, with one spare cell so turning back rebuilds nothing.
+    removeFarPieces() {
+      const { x: cx, z: cz } = this.centre, keep = this.viewCells + 1;
+      const far = (x, z) => Math.abs(x - cx) > keep || Math.abs(z - cz) > keep;
+      for (const [z, piece] of this.roadPieces) if (far(cx, z)) { this.dispose(piece); this.roadPieces.delete(z); }
+      for (const [pieces, partOf] of [[this.groundCells, p => p], [this.treeCells, p => p.group]]) {
+        for (const [key, piece] of pieces) {
+          const [x, z] = key.split(',').map(Number);
+          if (far(x, z)) { this.dispose(partOf(piece)); pieces.delete(key); }
         }
       }
+    }
+
+    buildGround(x, z) {
+      const coloured = this.track.groundColourAt(x * ED.CELL_SIZE, z * ED.CELL_SIZE) !== null;
+      const mesh = groundMesh(this.track, x, z, coloured ? this.materials.colouredGround : this.materials.grass, coloured);
+      this.scene.add(mesh);
+      return mesh;
     }
 
     // Trees in the car's cell and the cells around it, for collisions.

@@ -12,14 +12,15 @@ test('the world fills in around the car and clears up behind it', () => {
   const world = new ED.World(scene, track, 5);
   world.update(track.roadX(0), 0);
   // Road pieces + tree cells + ground cells, with one spare ring kept before removal.
-  const maxChildren = 9 + 9 * 9 + 11 * 11;
+  const side = 2 * (world.viewCells + 1) + 1;
+  const maxChildren = side + 2 * side * side;
   assert.ok(world.treesNear(track.roadX(0) + 30, 0).length > 0);
 
   for (let z = 0; z <= 2000; z += 10) world.update(track.roadX(z), z);
   assert.ok(scene.children.length <= maxChildren, 'old pieces are removed');
   for (let x = 0; x <= 1000; x += 10) world.update(x, 2000);   // far off to the side
   assert.ok(scene.children.length <= maxChildren);
-  assert.ok(world.treeCells.size <= 81 && world.roadPieces.size <= 9 && world.groundCells.size <= 121);
+  assert.ok(world.treeCells.size <= side * side && world.roadPieces.size <= side && world.groundCells.size <= side * side);
 
   let triangles = 0;
   scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh) triangles += o.geometry.attributes.position.count / 3; });
@@ -126,7 +127,7 @@ test('1000 km down the road everything is still drawn to the millimetre', () => 
     const scene = new THREE.Scene(), track = ED.createTrack(5, courseId);
     const world = new ED.World(scene, track, 5), ocean = new ED.Ocean(scene, 5);
     ocean.setTrack(track);
-    world.update(track.roadX(far), far);
+    for (let i = 0; i < 90; i++) world.update(track.roadX(far), far);
     ocean.update(1 / 60, { x: track.roadX(far), z: far, heading: 0 });
     let checked = 0;
     scene.traverse(o => {
@@ -140,4 +141,80 @@ test('1000 km down the road everything is still drawn to the millimetre', () => 
     });
     assert.ok(checked > 100);
   }
+});
+
+// What a cell-sized square of the world is made of, by where it is.
+const pieces = world => [...[...world.groundCells.keys()].map(k => 'ground ' + k), ...[...world.treeCells.keys()].map(k => 'trees ' + k),
+  ...[...world.roadPieces.keys()].map(k => 'road ' + k)];
+
+const SETTLE_FRAMES = 90;           // a second and a half: long enough for everything in view to be built
+
+test('on every course the world reaches past the fog, so nothing pops up in plain sight', () => {
+  for (const courseId of ED.COURSE_ORDER) {
+    const track = ED.createTrack(5, courseId), fogEnd = track.course.fog[1];
+    const world = new ED.World(new THREE.Scene(), track, 5);
+    // The worst place is the very edge of a cell.
+    for (const [x, z] of [[0.1, 0.1], [49.9, 49.9], [0.1, 49.9], [25, 25]]) {
+      world.setTrack(track);
+      for (let i = 0; i < SETTLE_FRAMES; i++) world.update(x, z);
+      for (let a = 0; a < 360; a += 5) {
+        for (const d of [10, fogEnd * 0.5, fogEnd - 0.5]) {
+          const px = x + Math.sin(a * Math.PI / 180) * d, pz = z + Math.cos(a * Math.PI / 180) * d;
+          const key = ED.cellOf(px) + ',' + ED.cellOf(pz);
+          assert.ok(world.groundCells.has(key) && world.treeCells.has(key), `${courseId}: nothing at ${d.toFixed(0)} m`);
+          assert.ok(world.roadPieces.has(ED.cellOf(pz)));
+        }
+      }
+    }
+  }
+});
+
+test('while driving, only a few pieces are built in any one frame, and none is ever missing up close', () => {
+  for (const courseId of ['forest', 'semi', 'mountain']) {
+    const track = ED.createTrack(5, courseId);
+    const world = new ED.World(new THREE.Scene(), track, 5);
+    let built = 0;
+    const count = name => { const old = world[name]; world[name] = function (...args) { built++; return old.apply(this, args); }; };
+    ['buildGround', 'buildRoadPiece', 'buildTreeCell'].forEach(count);
+    world.update(track.roadX(0), 0);
+    assert.ok(built >= 40, 'the first frame builds everything close by');
+    for (let i = 0; i < SETTLE_FRAMES; i++) world.update(track.roadX(0), 0);
+    assert.strictEqual(world.waiting.length, 0);
+    let most = 0, late = 0;
+    const speed = 230 / 3.6;                       // as fast as the motorbike goes
+    for (let z = 0; z < 1500; z += speed / 60) {
+      built = 0;
+      const x = track.roadX(z);
+      world.update(x, z);
+      most = Math.max(most, built);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const key = (ED.cellOf(x) + i) + ',' + (ED.cellOf(z) + j);
+        assert.ok(world.treeCells.has(key) && world.groundCells.has(key), `missing next to the car at ${z.toFixed(0)}`);
+      }
+      if (world.waiting.length > 0 && world.waiting[0].nearest < 0.6 * track.course.fog[1]) late++;
+    }
+    assert.ok(most <= 6, `${courseId}: ${most} pieces in one frame`);
+    assert.strictEqual(late, 0, `${courseId}: a piece was still missing well inside the fog`);
+  }
+});
+
+test('the world is the same whether it was built in one go or on the way there', () => {
+  const track = ED.createTrack(5, 'semi');
+  const driven = new ED.World(new THREE.Scene(), track, 5), placed = new ED.World(new THREE.Scene(), track, 5);
+  for (let z = 0; z <= 900; z += 1) driven.update(track.roadX(z), z);
+  for (let i = 0; i < 60; i++) driven.update(track.roadX(900), 900);
+  for (let i = 0; i < SETTLE_FRAMES; i++) placed.update(track.roadX(900), 900);
+  const have = new Set(pieces(driven));
+  assert.strictEqual(driven.waiting.length, 0);
+  for (const piece of pieces(placed)) assert.ok(have.has(piece), piece + ' is missing');
+});
+
+test('being put back on the road far away builds what is around there at once', () => {
+  const track = ED.createTrack(5, 'semi');
+  const world = new ED.World(new THREE.Scene(), track, 5);
+  world.update(track.roadX(0), 0);
+  world.update(track.roadX(5000), 5000);
+  const cx = ED.cellOf(track.roadX(5000)), cz = ED.cellOf(5000);
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) assert.ok(world.treeCells.has((cx + i) + ',' + (cz + j)));
+  assert.ok(world.roadPieces.has(ED.cellOf(5000)) && !world.roadPieces.has(0));
 });

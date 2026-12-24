@@ -119,6 +119,16 @@
   const FIELD_SIZE = [40, 70];                              // metres across and along each field
   const FIELD_VERGE = 4;                                    // metres of grass kept beside the road and path
 
+  // The ground is asked for in rows of points with the same z, so remembering the last z and
+  // its answer saves working out the same bend again for every point in a row.
+  function remember(f) {
+    let lastZ = NaN, value;
+    return z => {
+      if (z !== lastZ) { value = f(z); lastZ = z; }
+      return value;
+    };
+  }
+
   function createTrack(seed, courseId = DEFAULT_COURSE) {
     const course = COURSES[courseId];
     const rand = ED.mulberry32(seed);
@@ -134,11 +144,11 @@
     const wave = (z, w) => w.amp * Math.sin(z / w.len + w.phase);
     const waveSlope = (z, w) => (w.amp / w.len) * Math.cos(z / w.len + w.phase);
 
-    const roadX = z => bends.reduce((x, b) => x + wave(z, b), 0);
-    const roadSlope = z => bends.reduce((s, b) => s + waveSlope(z, b), 0); // dx/dz
+    const roadX = remember(z => bends.reduce((x, b) => x + wave(z, b), 0));
+    const roadSlope = remember(z => bends.reduce((s, b) => s + waveSlope(z, b), 0)); // dx/dz
 
-    const pathX = z => roadX(z) + PATH_SIDE * (course.pathOffset + wave(z, pathWander));
-    const pathSlope = z => roadSlope(z) + PATH_SIDE * waveSlope(z, pathWander);
+    const pathX = remember(z => roadX(z) + PATH_SIDE * (course.pathOffset + wave(z, pathWander)));
+    const pathSlope = remember(z => roadSlope(z) + PATH_SIDE * waveSlope(z, pathWander));
 
     // Signed distance from a line x = f(z), measured square to the line.
     // Positive means to the left of it (larger x).
@@ -146,6 +156,12 @@
     const distanceFromRoad = (x, z) => distanceFrom(x, roadX(z), roadSlope(z));
     const distanceFromPath = (x, z) => distanceFrom(x, pathX(z), pathSlope(z));
 
+    // Where a spur starts and ends. It has its own memory, so asking about the nearest spur
+    // doesn't make the road forget the row it is on.
+    const spurEnds = remember(zs => {
+      const x = bends.reduce((sum, b) => sum + wave(zs, b), 0);
+      return [x, x + PATH_SIDE * (course.pathOffset + wave(zs, pathWander))];
+    });
     const nearestSpurZ = z => Math.round((z - spurOffset) / SPUR_SPACING) * SPUR_SPACING + spurOffset;
 
     function spursBetween(z0, z1) {
@@ -161,7 +177,7 @@
       if (course.noPath) return false;
       const zs = nearestSpurZ(z);
       if (Math.abs(z - zs) > SPUR_HALF_WIDTH + margin) return false;
-      const a = roadX(zs), b = pathX(zs);
+      const [a, b] = spurEnds(zs);
       return x >= Math.min(a, b) - margin && x <= Math.max(a, b) + margin;
     }
 
@@ -172,7 +188,7 @@
     // How far a point is from the edge of the road, the path or a spur, whichever is nearest.
     function distanceFromWays(x, z) {
       if (course.noPath) return Math.abs(distanceFromRoad(x, z)) - roadHalfWidth;
-      const zs = nearestSpurZ(z), a = roadX(zs), b = pathX(zs);
+      const zs = nearestSpurZ(z), [a, b] = spurEnds(zs);
       const dx = Math.max(0, Math.min(a, b) - x, x - Math.max(a, b));
       const dz = Math.max(0, Math.abs(z - zs) - SPUR_HALF_WIDTH);
       return Math.min(
