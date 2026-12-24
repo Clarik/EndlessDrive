@@ -5,10 +5,19 @@ const ED = require('./load');
 const DT = 1 / 60;
 const SEED = 20261215;
 
+// The trees in a cell never change, so each cell is only grown once per course.
+const grown = new WeakMap();        // track -> Map of "x,z" -> trees
+function treesIn(track, i, j) {
+  if (!grown.has(track)) grown.set(track, new Map());
+  const cells = grown.get(track), key = i + ',' + j;
+  if (!cells.has(key)) cells.set(key, ED.treesForCell(track, SEED, i, j));
+  return cells.get(key);
+}
+
 function treesNear(track, x, z) {
   const trees = [];
   for (let i = ED.cellOf(x) - 1; i <= ED.cellOf(x) + 1; i++) {
-    for (let j = ED.cellOf(z) - 1; j <= ED.cellOf(z) + 1; j++) trees.push(...ED.treesForCell(track, SEED, i, j));
+    for (let j = ED.cellOf(z) - 1; j <= ED.cellOf(z) + 1; j++) trees.push(...treesIn(track, i, j));
   }
   return trees;
 }
