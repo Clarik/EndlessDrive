@@ -70,13 +70,14 @@ test('the ground, the road and the trees all sit at the ground height', () => {
   const world = new ED.World(scene, track, 5);
   const z = 300;
   world.update(track.roadX(z), z);
+  scene.updateMatrixWorld();
   const p = new THREE.Vector3();
 
   let hilly = 0;
   for (const mesh of world.groundCells.values()) {
     const pos = mesh.geometry.attributes.position;
     for (let i = 0; i < pos.count; i += 37) {
-      p.fromBufferAttribute(pos, i);
+      p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
       assert.ok(Math.abs(p.y - track.heightAt(p.x, p.z)) < 1e-3);
       if (Math.abs(p.y - track.roadHeight(p.z)) > 2) hilly++;
     }
@@ -86,7 +87,7 @@ test('the ground, the road and the trees all sit at the ground height', () => {
   for (const piece of world.roadPieces.values()) {
     const pos = piece.children[0].geometry.attributes.position;   // asphalt
     for (let i = 0; i < pos.count; i++) {
-      p.fromBufferAttribute(pos, i);
+      p.fromBufferAttribute(pos, i).applyMatrix4(piece.matrixWorld);
       const lift = p.y - track.heightAt(p.x, p.z);
       assert.ok(lift > 0.03 && lift < 0.07, 'the road lies just on the ground');
     }
@@ -97,7 +98,8 @@ test('the ground, the road and the trees all sit at the ground height', () => {
     const trunks = cell.group.children[0];
     cell.trees.forEach((tree, i) => {
       trunks.getMatrixAt(i, m);
-      base.setFromMatrixPosition(m);
+      base.setFromMatrixPosition(m).applyMatrix4(trunks.matrixWorld);
+      assert.ok(Math.hypot(base.x - tree.x, base.z - tree.z) < 1e-3, 'a tree stands where the car would hit it');
       const sinkIn = track.heightAt(tree.x, tree.z) - base.y;
       assert.ok(sinkIn > 0 && sinkIn < 0.5, 'a tree floats or is buried');
     });
@@ -116,4 +118,26 @@ test('the car model and the mirrors stand on the ground and tilt with it', () =>
   mirrors.renderer = { setRenderTarget() {}, clear() {}, render(scene, camera) { rendered.push(camera.position.y); } };
   mirrors.renderViews(new THREE.Scene(), { x: 0, y: 12, z: 0, heading: 0, pitch: 0, spec: ED.VEHICLES.car });
   assert.ok(rendered.every(y => y > 12.9 && y < 13.5), 'mirrors ride with the car');
+});
+
+test('1000 km down the road everything is still drawn to the millimetre', () => {
+  const far = 1000000;
+  for (const courseId of ['ocean', 'mountain', 'country']) {
+    const scene = new THREE.Scene(), track = ED.createTrack(5, courseId);
+    const world = new ED.World(scene, track, 5), ocean = new ED.Ocean(scene, 5);
+    ocean.setTrack(track);
+    world.update(track.roadX(far), far);
+    ocean.update(1 / 60, { x: track.roadX(far), z: far, heading: 0 });
+    let checked = 0;
+    scene.traverse(o => {
+      if (!o.isMesh || o.userData.ownGeometry) return;       // the far peaks move with the car
+      const points = o.isInstancedMesh ? o.instanceMatrix.array : o.geometry.attributes.position.array;
+      let largest = 0;
+      for (const v of points) largest = Math.max(largest, Math.abs(v));
+      // Numbers under 1024 are kept to better than a tenth of a millimetre on the graphics card.
+      assert.ok(largest < 1024, `${courseId}: a point is stored as ${largest}`);
+      checked++;
+    });
+    assert.ok(checked > 100);
+  }
 });

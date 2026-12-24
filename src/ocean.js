@@ -142,13 +142,14 @@
 
       this.updateJumps(car.z, car.heading);
       const placed = this.fishPlacements(car.z);
+      this.fish.position.set(cx, 0, cz);      // the fish are placed relative to this, like the land (see world.js)
       const matrix = new THREE.Matrix4(), rotation = new THREE.Euler(0, 0, 0, 'YXZ'), quaternion = new THREE.Quaternion();
       const scale = new THREE.Vector3(), at = new THREE.Vector3();
       for (let i = 0; i < this.fish.count; i++) {
         const f = placed[i];
         if (!f) { this.fish.setMatrixAt(i, matrix.makeScale(0, 0, 0)); continue; }   // a jumper not in the air
         quaternion.setFromEuler(rotation.set(-f.pitch, f.yaw, 0));
-        this.fish.setMatrixAt(i, matrix.compose(at.set(f.x, f.y, f.z), quaternion, scale.setScalar(f.size)));
+        this.fish.setMatrixAt(i, matrix.compose(at.set(f.x - cx, f.y, f.z - cz), quaternion, scale.setScalar(f.size)));
       }
       this.fish.instanceMatrix.needsUpdate = true;
     }

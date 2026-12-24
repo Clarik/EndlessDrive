@@ -4,6 +4,9 @@
 // normal road the fields, houses and street lights).
 // Pieces are made as the car approaches and thrown away behind it, in every direction.
 // Every height comes from track.heightAt, the same function the car stands on.
+// Each piece keeps its points relative to its own corner, and is then put in its place. The
+// graphics card only works with about 7 digits, so with points measured from the start of
+// the road the picture would begin to shake after a few hundred kilometres.
 (function (ED) {
   'use strict';
 
@@ -65,8 +68,10 @@
     }
   }
 
-  function stripMesh(positions, material) {
+  // positions: world points; the mesh keeps them relative to z = z0, where its piece stands.
+  function stripMesh(positions, material, z0) {
     const THREE = globalThis.THREE;
+    for (let i = 2; i < positions.length; i += 3) positions[i] -= z0;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.computeVertexNormals();
@@ -90,7 +95,7 @@
     for (let j = 0; j <= n; j++) {
       for (let i = 0; i <= n; i++) {
         const k = j * (n + 1) + i, at = (j + 1) * side + (i + 1);
-        positions.set([x0 + i * GROUND_STEP, h[at], z0 + j * GROUND_STEP], k * 3);
+        positions.set([i * GROUND_STEP, h[at], j * GROUND_STEP], k * 3);
         const sx = (h[at + 1] - h[at - 1]) / (2 * GROUND_STEP), sz = (h[at + side] - h[at - side]) / (2 * GROUND_STEP);
         const len = Math.sqrt(sx * sx + 1 + sz * sz);
         normals.set([-sx / len, 1 / len, -sz / len], k * 3);
@@ -110,7 +115,9 @@
     if (colours) geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
     geometry.setIndex(index);
     geometry.computeBoundingSphere();
-    return new THREE.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x0, 0, z0);
+    return mesh;
   }
 
   class World {
@@ -279,7 +286,8 @@
       }
 
       const group = new THREE.Group();
-      group.add(stripMesh(road, m.asphalt), stripMesh(paint, m.paint), stripMesh(dirt, m.dirt));
+      group.position.z = z0;
+      group.add(stripMesh(road, m.asphalt, z0), stripMesh(paint, m.paint, z0), stripMesh(dirt, m.dirt, z0));
       if (t.fence) group.add(...this.buildFence(z0, z1));
       this.scene.add(group);
       return group;
@@ -291,7 +299,7 @@
       const t = this.track, offset = t.fence.side * t.fence.fenceOffset;
       const rails = [];
       for (const [bottom, top] of FENCE_RAILS) pushBand(rails, t.roadX, t.roadSlope, z0, z1, offset, t.heightAt, bottom, top);
-      const railMesh = stripMesh(rails, this.materials.fence);
+      const railMesh = stripMesh(rails, this.materials.fence, z0);
 
       const count = Math.round((z1 - z0) / FENCE_POST_GAP);
       const posts = new THREE.InstancedMesh(this.postGeometry, this.materials.fence, count);
@@ -300,7 +308,7 @@
         const z = z0 + i * FENCE_POST_GAP;
         const s = t.roadSlope(z), n = 1 / Math.sqrt(1 + s * s);
         const x = t.roadX(z) + n * offset, zz = z - s * n * offset;
-        posts.setMatrixAt(i, matrix.makeTranslation(x, t.heightAt(x, zz), zz));
+        posts.setMatrixAt(i, matrix.makeTranslation(x, t.heightAt(x, zz), zz - z0));
       }
       posts.computeBoundingSphere();
       return [railMesh, posts];
@@ -312,6 +320,8 @@
       const trees = items.filter(item => !item.rock && !item.house && !item.pole);
       const rocks = items.filter(item => item.rock);
       const group = new THREE.Group();
+      const x0 = cellX * ED.CELL_SIZE, z0 = cellZ * ED.CELL_SIZE;
+      group.position.set(x0, 0, z0);
       this.addHouses(group, items.filter(item => item.house));
       this.addStreetLights(group, items.filter(item => item.pole));
       if (rocks.length > 0) {
@@ -319,7 +329,7 @@
         const matrix = new THREE.Matrix4(), colour = new THREE.Color();
         rocks.forEach((rock, i) => {
           matrix.makeScale(rock.radius, rock.height, rock.radius * 0.9)
-            .setPosition(rock.x, this.track.heightAt(rock.x, rock.z) + rock.height * 0.3, rock.z);
+            .setPosition(rock.x - x0, this.track.heightAt(rock.x, rock.z) + rock.height * 0.3, rock.z - z0);
           mesh.setMatrixAt(i, matrix);
           mesh.setColorAt(i, colour.setHSL(0.08, 0.08, 0.38 + rock.shade * 0.15));
         });
@@ -333,12 +343,12 @@
         trees.forEach((tree, i) => {
           const trunkHeight = tree.height * 0.35;
           const base = this.track.heightAt(tree.x, tree.z) - 0.4;   // a little into the ground, so slopes leave no gap
-          matrix.makeScale(tree.radius, trunkHeight + 0.4, tree.radius).setPosition(tree.x, base, tree.z);
+          matrix.makeScale(tree.radius, trunkHeight + 0.4, tree.radius).setPosition(tree.x - x0, base, tree.z - z0);
           trunks.setMatrixAt(i, matrix);
           // Pines on the mountain are slimmer and darker.
           const pine = this.track.course.pines;
           const crownRadius = tree.height * (pine ? 0.14 : 0.22);
-          matrix.makeScale(crownRadius, tree.height * (pine ? 0.9 : 0.8), crownRadius).setPosition(tree.x, base + 0.4 + trunkHeight * 0.6, tree.z);
+          matrix.makeScale(crownRadius, tree.height * (pine ? 0.9 : 0.8), crownRadius).setPosition(tree.x - x0, base + 0.4 + trunkHeight * 0.6, tree.z - z0);
           crowns.setMatrixAt(i, matrix);
           if (pine) crowns.setColorAt(i, colour.setHSL(0.36 + tree.shade * 0.05, 0.35, 0.12 + tree.shade * 0.08));
           else crowns.setColorAt(i, colour.setHSL(0.27 + tree.shade * 0.08, 0.45, 0.18 + tree.shade * 0.12));
@@ -358,13 +368,14 @@
       const walls = new THREE.InstancedMesh(this.boxGeometry, this.materials.wall, houses.length);
       const roofs = new THREE.InstancedMesh(this.roofGeometry, this.materials.roof, houses.length);
       const matrix = new THREE.Matrix4(), turn = new THREE.Matrix4(), colour = new THREE.Color();
+      const { x: x0, z: z0 } = group.position;
       houses.forEach((house, i) => {
         const base = this.track.heightAt(house.x, house.z) - 0.5;   // sunk a little, for slopes
         turn.makeRotationY(house.yaw);
-        matrix.makeScale(6, house.height + 0.5, 6.5).premultiply(turn).setPosition(house.x, base, house.z);
+        matrix.makeScale(6, house.height + 0.5, 6.5).premultiply(turn).setPosition(house.x - x0, base, house.z - z0);
         walls.setMatrixAt(i, matrix);
         walls.setColorAt(i, colour.set(WALL_COLOURS[Math.floor(house.shade * WALL_COLOURS.length)]));
-        matrix.makeScale(6.8, 2.2, 7.3).premultiply(turn).setPosition(house.x, base + house.height + 0.5, house.z);
+        matrix.makeScale(6.8, 2.2, 7.3).premultiply(turn).setPosition(house.x - x0, base + house.height + 0.5, house.z - z0);
         roofs.setMatrixAt(i, matrix);
         roofs.setColorAt(i, colour.set(ROOF_COLOURS[Math.floor(house.roofShade * ROOF_COLOURS.length)]));
       });
@@ -381,14 +392,16 @@
       const arms = new THREE.InstancedMesh(this.boxGeometry, this.materials.pole, poles.length);
       const lamps = new THREE.InstancedMesh(this.boxGeometry, this.materials.lamp, poles.length);
       const matrix = new THREE.Matrix4(), turn = new THREE.Matrix4();
+      const { x: x0, z: z0 } = group.position;
       poles.forEach((pole, i) => {
         const base = this.track.heightAt(pole.x, pole.z) - 0.3, top = base + pole.height;
         // Towards the road: square to it, away from the pole's side.
         const s = Math.tan(pole.yaw), n = 1 / Math.sqrt(1 + s * s), ax = -pole.side * n, az = pole.side * s * n;
+        const px = pole.x - x0, pz = pole.z - z0;
         turn.makeRotationY(pole.yaw);
-        posts.setMatrixAt(i, matrix.makeScale(0.2, pole.height + 0.3, 0.2).premultiply(turn).setPosition(pole.x, base, pole.z));
-        arms.setMatrixAt(i, matrix.makeScale(2.4, 0.12, 0.12).premultiply(turn).setPosition(pole.x + ax * 1.2, top - 0.1, pole.z + az * 1.2));
-        lamps.setMatrixAt(i, matrix.makeScale(0.7, 0.15, 0.35).premultiply(turn).setPosition(pole.x + ax * 2.2, top - 0.3, pole.z + az * 2.2));
+        posts.setMatrixAt(i, matrix.makeScale(0.2, pole.height + 0.3, 0.2).premultiply(turn).setPosition(px, base, pz));
+        arms.setMatrixAt(i, matrix.makeScale(2.4, 0.12, 0.12).premultiply(turn).setPosition(px + ax * 1.2, top - 0.1, pz + az * 1.2));
+        lamps.setMatrixAt(i, matrix.makeScale(0.7, 0.15, 0.35).premultiply(turn).setPosition(px + ax * 2.2, top - 0.3, pz + az * 2.2));
       });
       for (const mesh of [posts, arms, lamps]) mesh.computeBoundingSphere();
       group.add(posts, arms, lamps);
