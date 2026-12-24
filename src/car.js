@@ -10,6 +10,7 @@
   const LAUNCH_GEARS = ['1', 'R'];      // the only gears a vehicle can pull away in
   const LUG_SHARE = 700 / 850;          // below this share of idle a gear other than 1st or R can't pull
   const LAUNCH_REV_SHARE = 2200 / 6500; // share of the redline the engine revs to while pulling away
+  const OVER_REV_SHARE = 1.1;           // the fastest the wheels can spin the engine, as a share of the redline
   const ENGINE_BRAKE_SHARE = 40 / 190;  // engine braking at the redline, as a share of peak torque
 
   // The handbrake locks only the rear wheels. It brakes less than S, and at speed the
@@ -163,13 +164,14 @@
         const target = v.idleRpm + throttle * (v.redlineRpm - v.idleRpm) * 0.8;
         this.rpm += (target - this.rpm) * Math.min(1, dt * 6);
       } else if (clutch === 'slipping') {
-        this.rpm = Math.max(wheelRpm, v.idleRpm + throttle * LAUNCH_REV_SHARE * v.redlineRpm);
+        this.rpm = Math.max(Math.min(wheelRpm, OVER_REV_SHARE * v.redlineRpm), v.idleRpm + throttle * LAUNCH_REV_SHARE * v.redlineRpm);
         driveForce = (engineTorque(this.rpm, v) * throttle * ratio) / v.wheelRadius;
       } else { // locked
-        this.rpm = wheelRpm;
+        // Down to 1st at top speed, the clutch slips rather than spin the engine to pieces.
+        this.rpm = Math.min(wheelRpm, OVER_REV_SHARE * v.redlineRpm);
         const torque = throttle > 0
           ? engineTorque(this.rpm, v) * throttle
-          : -ENGINE_BRAKE_SHARE * v.peakTorque * (this.rpm / v.redlineRpm);
+          : -ENGINE_BRAKE_SHARE * v.peakTorque * (wheelRpm / v.redlineRpm);
         driveForce = (torque * ratio) / v.wheelRadius;
       }
       // The tyres can only push so hard; more just spins them (or lifts a bike's front).

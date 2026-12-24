@@ -299,3 +299,20 @@ test('driving past close to a tree, or away from one it touches, is not a crash'
   assert.ok(!away.collideWithTrees([{ x: 0, z: -2.4, radius: 0.4 }]));
   assert.ok(away.speed > 4);
 });
+
+test('changing down to 1st at top speed slows the car, without spinning the engine to pieces', () => {
+  for (const id of ED.VEHICLE_ORDER) {
+    const spec = ED.VEHICLES[id], slowed = {};
+    for (const gear of ['1', '5']) {
+      const car = new ED.Car(spec);
+      car.speed = 24;
+      car.setGear(gear);
+      for (let i = 0; i < 30; i++) {
+        car.update(1 / 60, idle, 'road');
+        assert.ok(car.rpm <= spec.redlineRpm * 1.1 + 1e-6, `${id}: ${car.rpm.toFixed(0)} rpm`);
+      }
+      slowed[gear] = 24 - car.speed;
+    }
+    assert.ok(slowed[1] > slowed[5] * 1.2, `${id}: 1st brakes harder than 5th`);
+  }
+});
