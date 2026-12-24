@@ -26,6 +26,7 @@
     toggleHelp() {
       const hidden = this.el.help.classList.toggle('hidden');
       this.el.helpButton.textContent = hidden ? 'Show controls (H)' : 'Hide controls (H)';
+      if (this.onHelpToggled) this.onHelpToggled(hidden);
     }
 
     // Shows which control mode and gearbox are in use, on the dashboard and in the hint.

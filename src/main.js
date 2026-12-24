@@ -11,7 +11,11 @@
   const CAMERA_CLEARANCE = 1.2;     // the chase camera stays at least this far above the ground
   // How far behind and above the vehicle the chase camera sits comes from the vehicle.
 
-  let track = ED.createTrack(SEED);
+  function browserStorage() {
+    try { return window.localStorage; } catch (err) { return null; }
+  }
+  const choices = new ED.Choices(browserStorage());     // the vehicle, course and so on from last time
+  let track = ED.createTrack(SEED, choices.get('course'));
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -41,21 +45,20 @@
     },
   };
   traffic.setTrack(track);
-  const car = new ED.Car(ED.VEHICLES[ED.DEFAULT_VEHICLE]);
+  const car = new ED.Car(ED.VEHICLES[choices.get('vehicle')]);
   let carModel = ED.createVehicleModel(car.spec);
   scene.add(carModel);
   car.ground = track;                // the car stands on the hills
   const gearbox = new ED.Gearbox(car);
+  if (choices.get('automatic')) gearbox.toggleAutomatic();
   const wheel = new ED.SteeringWheel();
   const shifter = new ED.Shifter();
   const rescue = new ED.RoadRescue();
   const hud = new ED.Hud();
+  if (choices.get('helpHidden')) hud.toggleHelp();
 
   // Sound starts with the first click or key press (browsers allow nothing sooner), and
   // pauses while the tab is hidden. The volume is kept in the browser between visits.
-  function browserStorage() {
-    try { return window.localStorage; } catch (err) { return null; }
-  }
   const soundSettings = new ED.SoundSettings(browserStorage());
   const sound = new ED.GameSound({ settings: soundSettings });
   function soundChanged() {
@@ -64,6 +67,7 @@
     hud.showControls(controls, gearbox, track);
   }
   hud.bindSound(soundSettings, soundChanged);
+  hud.onHelpToggled = hidden => choices.set('helpHidden', hidden);
   for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => sound.start(), true);
   document.addEventListener('visibilitychange', () => sound.setHidden(document.hidden));
 
@@ -100,6 +104,7 @@
   // V: the next vehicle, stopped on the road where the old one was.
   function nextVehicle() {
     car.setVehicle(ED.VEHICLES[ED.nextVehicleId(car.spec.id)]);
+    choices.set('vehicle', car.spec.id);
     scene.remove(carModel);
     carModel = ED.createVehicleModel(car.spec);
     scene.add(carModel);
@@ -111,6 +116,7 @@
   function nextCourse() {
     const order = ED.COURSE_ORDER;
     track = ED.createTrack(SEED, order[(order.indexOf(track.courseId) + 1) % order.length]);
+    choices.set('course', track.courseId);
     world.setTrack(track);
     ocean.setTrack(track);
     traffic.setTrack(track);
@@ -130,20 +136,20 @@
     hud.showControls(controls, gearbox, track);
   }
 
-  let cockpitView = false;
+  let cockpitView = choices.get('cockpitView');
   const controls = ED.setupInput({
-    wheel, shifter,
+    wheel, shifter, mode: choices.get('mode'),
     lockTarget: renderer.domElement,
     onLockChange: locked => hud.setPointerLocked(locked),
     onGearChosen: gear => { gearbox.choose(gear); syncStick(); },
     onGearStep: direction => { gearbox.step(direction); syncStick(); },
-    onToggleTransmission: () => { gearbox.toggleAutomatic(); syncStick(); hud.showControls(controls, gearbox, track); },
-    onModeChange: () => { syncStick(); hud.showControls(controls, gearbox, track); },
+    onToggleTransmission: () => { gearbox.toggleAutomatic(); choices.set('automatic', gearbox.automatic); syncStick(); hud.showControls(controls, gearbox, track); },
+    onModeChange: mode => { choices.set('mode', mode); syncStick(); hud.showControls(controls, gearbox, track); },
     onNextCourse: nextCourse,
     onNextVehicle: nextVehicle,
     onToggleAutopilot: () => setSelfDriving(!autopilot.active),
     onPlayerInput: () => setSelfDriving(false),
-    onToggleView: () => { cockpitView = !cockpitView; },
+    onToggleView: () => { cockpitView = !cockpitView; choices.set('cockpitView', cockpitView); },
     onToggleHelp: () => hud.toggleHelp(),
     onVolumeStep: direction => { soundSettings.step(direction); soundChanged(); },
     onToggleMute: () => { soundSettings.toggleMute(); soundChanged(); },

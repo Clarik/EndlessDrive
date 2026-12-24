@@ -33,13 +33,13 @@
 
   // The controls themselves, without any browser events, so they can be tested.
   class Controls {
-    constructor({ wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission,
+    constructor({ wheel, shifter, mode = MOUSE_STEERING, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission,
       onModeChange, onNextCourse, onNextVehicle, onToggleAutopilot, onPlayerInput, onVolumeStep, onToggleMute }) {
       Object.assign(this, {
         wheel, shifter, onGearChosen, onGearStep, onToggleView, onToggleHelp, onToggleTransmission, onModeChange,
         onNextCourse, onNextVehicle, onToggleAutopilot, onPlayerInput, onVolumeStep, onToggleMute,
       });
-      this.mode = MOUSE_STEERING;
+      this.mode = mode;
       this.keys = new Set();
     }
 

@@ -36,6 +36,9 @@ In both modes:
 | Controls hint | **H** or the button on screen shows or hides it |
 | Sound | **0** turns it off and on; **-** and **+** (the **=** key) make it quieter and louder. The speaker button and slider at the top right do the same. |
 
+The game keeps your vehicle, course, gearbox, control mode, camera and whether the hint
+is showing, in the browser, and starts with them next time.
+
 Gear stick layout (one gate unit is about 30 pixels of mouse movement):
 
 ```
@@ -169,6 +172,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | `src/gearbox.js` | Manual and automatic gearboxes, and E/Q gear steps |
 | `src/autopilot.js` | Self-driving: steering, speed for the road ahead, gears, backing out |
 | `src/vehicles.js` | The numbers that make each vehicle: weight, engine, gears, size, grip, camera and mirrors |
+| `src/choices.js` | Keeps your vehicle, course, gearbox, controls and camera for the next visit |
 | `src/car.js` | Engine, gears, automatic clutch, brakes, steering, tree crashes and the sea fence, for any vehicle |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
 | `src/traffic.js` | Two-way traffic: lanes, following, bumps with weight, getting back into the lane |
