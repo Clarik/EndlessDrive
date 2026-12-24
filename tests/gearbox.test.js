@@ -155,3 +155,20 @@ test('the manual gearbox never limits the throttle', () => {
   car.rpm = 6000;
   assert.strictEqual(box.update(DT, 1), 1);
 });
+
+test('automatic: choosing D while still rolling backwards pulls away in 1st without stalling', () => {
+  for (const id of ED.VEHICLE_ORDER) {
+    const car = new ED.Car(ED.VEHICLES[id]), box = new ED.Gearbox(car);
+    box.toggleAutomatic();
+    box.select('R');
+    car.speed = -10;
+    box.select('D');
+    assert.strictEqual(car.gear, '1');
+    for (let t = 0; t < 40 && car.speed < 3; t += 1 / 60) {
+      const throttle = box.update(1 / 60, 1);
+      car.update(1 / 60, { throttle, brake: 0, handbrake: false, wheelAngle: 0, shifting: box.shifting }, 'road');
+      assert.ok(!car.stalled, `${id} stalled at ${car.speed.toFixed(1)} m/s`);
+    }
+    assert.ok(car.speed >= 3, `${id} never got going`);
+  }
+});

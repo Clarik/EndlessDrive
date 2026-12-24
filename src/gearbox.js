@@ -104,7 +104,9 @@
     }
 
     // The highest gear that keeps the engine comfortably turning at the current speed.
+    // Rolling backwards, only 1st can take up the drive.
     gearForSpeed() {
+      if (this.car.speed < 0) return '1';
       const wanted = this.downshiftRpm + AUTO_GEAR_SPARE_SHARE * this.car.spec.redlineRpm;
       for (const gear of ['5', '4', '3', '2']) {
         if (this.car.rpmInGear(gear) >= wanted) return gear;
