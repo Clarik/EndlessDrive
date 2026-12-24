@@ -224,7 +224,7 @@
   let lastTime = performance.now();
 
   function frame(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    const dt = ED.frameSeconds(now, lastTime);
     lastTime = now;
 
     let pedals;

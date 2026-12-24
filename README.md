@@ -160,6 +160,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 
 | File | What it does |
 | --- | --- |
+| `src/clock.js` | How much game time passes in each frame |
 | `src/terrain.js` | Smooth noise for the hills |
 | `src/track.js` | The six courses, where the road, path and dirt tracks are, the ground height, and what surface is under a point |
 | `src/forest.js` | Which trees, rocks, houses and street lights are in each 50 m square of the world |
