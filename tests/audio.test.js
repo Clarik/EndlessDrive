@@ -115,7 +115,7 @@ test('hits are louder the harder they are, soft touches are silent, and a pile-u
   sound.hit('tree', 4);
   assert.strictEqual(thumps(), n, 'not again straight away');
   sound.ctx.advance(0.2);
-  for (const kind of ['tree', 'metal', 'vehicle']) sound.hit(kind, 12);
+  for (const kind of ['tree', 'stone', 'metal', 'vehicle']) sound.hit(kind, 12);
   assert.ok(thumps() > n + 3);
 });
 

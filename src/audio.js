@@ -4,7 +4,7 @@
 //
 //   Engine   : follows the revs, the gas pedal and the gear, with a voice for each vehicle.
 //   Tyres    : rumble on each surface, squeal when sliding, scrape along a fence.
-//   Hits     : trees, fences and guardrails, and other vehicles, louder the harder the hit.
+//   Hits     : trees, rocks, fences and guardrails, and other vehicles, louder the harder the hit.
 //   Around   : wind at speed, and each course's own background (birds, wind, the sea,
 //              gulls), plus the engines of the traffic going by.
 //
@@ -376,7 +376,8 @@
       }
     }
 
-    // A hit: kind is 'tree', 'metal' (fence, guardrail) or 'vehicle'; speed is how fast
+    // A hit: kind is 'tree', 'stone' (rocks, houses), 'metal' (fence, guardrail, street
+    // lights) or 'vehicle'; speed is how fast
     // (m/s) they came together.
     hit(kind, speed) {
       if (!this.ctx || this.ctx.state !== 'running') return;
@@ -388,6 +389,9 @@
       if (kind === 'tree') {
         this.burst(now, 'bandpass', 1800, 1, level * 0.6, 0.12);     // wood cracks
         this.burst(now + 0.03, 'highpass', 3500, 0.7, level * 0.25, 0.6);   // leaves shake
+      } else if (kind === 'stone') {
+        this.burst(now, 'lowpass', 900, 0.8, level * 0.8, 0.18);     // a dull crunch ...
+        this.burst(now + 0.04, 'bandpass', 2600, 1.2, level * 0.2, 0.3);   // ... and bits falling
       } else if (kind === 'metal') {
         this.burst(now, 'lowpass', 2500, 0.7, level * 0.5, 0.2);
         this.ring(now, level * 0.25, [420, 1130, 2210], 0.8);

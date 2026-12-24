@@ -65,5 +65,8 @@
     return trees;
   }
 
-  Object.assign(ED, { CELL_SIZE, cellOf, treesForCell, HOUSE_RADIUS });
+  // What to call one of the things above when the car hits it.
+  const obstacleName = item => (item.rock ? 'rock' : item.house ? 'house' : item.pole ? 'street light' : 'tree');
+
+  Object.assign(ED, { obstacleName, CELL_SIZE, cellOf, treesForCell, HOUSE_RADIUS });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

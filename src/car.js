@@ -95,6 +95,7 @@
       this.slip = 0;                // radians; the car travels towards heading + slip
       this.turnRate = 0;            // radians per second, positive turns right
       this.crashes = 0;
+      this.lastObstacle = null;     // the tree, rock, house or street light it last ran into
       this.touchingFence = false;   // rubbing along a fence or guardrail (for the scrape sound)
       this.fenceImpact = 0;         // m/s into the fence at the last check (for the hit sound)
       // The car never leaves the ground: y is always the ground height under its centre,
@@ -238,6 +239,7 @@
           const speedIntoTree = -(fx * nx + fz * nz) * this.speed;
           if (speedIntoTree > 0) {
             if (speedIntoTree >= CRASH_SPEED) crashed = true;
+            this.lastObstacle = tree;
             this.speed = 0;
           }
         }

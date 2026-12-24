@@ -231,3 +231,24 @@ test('the car leans and points with the ground under its wheels', () => {
   car.placeAt(0, 0, Math.PI);   // turned round: downhill, right side higher
   assert.ok(car.pitch < 0 && car.roll < 0);
 });
+
+test('the car remembers what it ran into, so the message and the sound fit it', () => {
+  const things = {
+    tree: [{}, 'tree'], rock: [{ rock: true }, 'stone'], house: [{ house: true }, 'stone'], 'street light': [{ pole: true }, 'metal'],
+  };
+  for (const [name, [kind, sound]] of Object.entries(things)) {
+    const car = new ED.Car();
+    car.speed = 10;
+    assert.strictEqual(car.lastObstacle, null);
+    const thing = { x: 0, z: 2, radius: 0.5, ...kind };
+    assert.ok(car.collideWithTrees([thing]));
+    assert.strictEqual(ED.obstacleName(car.lastObstacle), name);
+    assert.strictEqual(ED.obstacleSound(car.lastObstacle), sound);
+  }
+});
+
+test('every thing the courses put beside the road has a name', () => {
+  const track = ED.createTrack(20261215, 'country'), names = new Set();
+  for (let z = 0; z < 30; z++) for (let x = -2; x < 3; x++) for (const item of ED.treesForCell(track, 20261215, x, z)) names.add(ED.obstacleName(item));
+  assert.deepStrictEqual([...names].sort(), ['house', 'street light', 'tree']);
+});

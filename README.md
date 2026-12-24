@@ -145,7 +145,7 @@ hidden. The volume (70% to start) and mute are kept in the browser for next time
 - **Tyres and wind:** a rumble that changes on road, gravel and grass, rushing air at
   speed, a squeal in handbrake slides and when running wide, a scrape along a fence
   or guardrail, and a clunk on each gear change.
-- **Hits:** trees thud and crack, fences and guardrails clang, other vehicles crunch,
+- **Hits:** trees thud and crack, rocks and houses crunch, fences and guardrails clang, other vehicles crunch,
   all louder the harder the hit.
 - **Around you:** gusty wind and birds on the forest and country courses, waves (from
   the sea's side) and gulls on the Ocean road, strong wind on the Mountain road, and

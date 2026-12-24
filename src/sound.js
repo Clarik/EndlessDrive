@@ -97,6 +97,10 @@
   // How loud a hit is (0 to 1) from how fast (m/s) things came together. Soft touches are silent.
   const impactLevel = speed => (speed < 0.6 ? 0 : clamp(0.15 + speed / 14, 0, 1));
 
+  // Which hit sound each thing beside the road makes: rocks and houses are stone, street
+  // lights ring like a rail.
+  const obstacleSound = item => (item.rock || item.house ? 'stone' : item.pole ? 'metal' : 'tree');
+
   // The background of each course.
   //   wind   : loudness of the wind in the trees or over the rocks; windHz its pitch
   //   birds  : bird songs per 10 seconds; gulls: gull cries per 10 seconds
@@ -201,7 +205,7 @@
 
   Object.assign(ED, {
     ENGINE_SOUNDS, engineSoundOf, firingHz, engineMix, skidLevel, SURFACE_SOUNDS, rollingMix, windLevel,
-    impactLevel, AMBIENCES, ambienceOf, placeSound, dopplerFactor, distanceGain, nearest, trafficRpm,
+    impactLevel, obstacleSound, AMBIENCES, ambienceOf, placeSound, dopplerFactor, distanceGain, nearest, trafficRpm,
     SoundSettings, SOUND_STORAGE_KEY: STORAGE_KEY, DEFAULT_VOLUME,
   });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

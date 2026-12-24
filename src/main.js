@@ -210,7 +210,7 @@
         ? 'Engine stalled. Press Q until you are in 1st (or N or R)'
         : 'Engine stalled. Hold Shift and flick the stick to 1st (or R), then release Shift';
     }
-    if (sinceCrash < CRASH_MESSAGE_TIME) return 'Crashed into a tree! Back out in R or steer away in 1st';
+    if (sinceCrash < CRASH_MESSAGE_TIME) return `Crashed into a ${ED.obstacleName(car.lastObstacle)}! Back out in R or steer away in 1st`;
     if (sinceFenceHit < FENCE_MESSAGE_TIME) return track.coast ? 'The fence keeps you off the beach' : 'The guardrail keeps you on the road';
     if (sinceBump < BUMP_MESSAGE_TIME) return `You bumped into a ${bumpedInto}`;
     if (surface === 'grass') return 'Off road';
@@ -260,7 +260,7 @@
       sinceCrash = 0;
       autopilot.noteCrash();
     }
-    sound.hit('tree', speedBefore - Math.abs(car.speed));
+    if (car.lastObstacle) sound.hit(ED.obstacleSound(car.lastObstacle), speedBefore - Math.abs(car.speed));
     if (car.collideWithFence(track)) {     // every frame, so nothing gets past it
       sinceFenceHit = 0;
       autopilot.noteCrash();
