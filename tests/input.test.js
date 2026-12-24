@@ -170,3 +170,28 @@ test('P switches self-driving, and any steering, pedal or gear input takes contr
   controls.buttonDown();
   assert.strictEqual(takeovers, 3);
 });
+
+test('Ctrl, Alt and Cmd shortcuts are left to the browser; Shift is the gear stick', () => {
+  for (const held of ['ctrlKey', 'altKey', 'metaKey']) assert.ok(ED.isBrowserShortcut({ code: 'Minus', [held]: true }));
+  assert.ok(!ED.isBrowserShortcut({ code: 'Minus' }));
+  assert.ok(!ED.isBrowserShortcut({ code: 'ShiftLeft', shiftKey: true }));
+});
+
+test('on the page, Ctrl and - zooms without changing the volume, and - alone changes it', () => {
+  const listeners = {}, target = { addEventListener: (type, f) => { listeners[type] = f; } };
+  const saved = { window: globalThis.window, document: globalThis.document };
+  globalThis.window = target;
+  globalThis.document = { addEventListener() {}, pointerLockElement: null };
+  try {
+    const steps = [];
+    ED.setupInput({
+      wheel: new ED.SteeringWheel(), shifter: new ED.Shifter(), lockTarget: {}, onLockChange() {},
+      onVolumeStep: d => steps.push(d),
+    });
+    const press = extra => listeners.keydown({ code: 'Minus', repeat: false, preventDefault() {}, ...extra });
+    press({ ctrlKey: true });
+    assert.deepStrictEqual(steps, []);
+    press({});
+    assert.deepStrictEqual(steps, [-1]);
+  } finally { Object.assign(globalThis, saved); }
+});

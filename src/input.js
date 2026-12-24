@@ -23,6 +23,10 @@
   };
   const KEYS_KEPT_FROM_PAGE = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 
+  // Ctrl, Alt and Cmd combinations belong to the browser (Ctrl and - zooms the page, Alt and
+  // Left goes back), so the game leaves them alone.
+  const isBrowserShortcut = e => Boolean(e.ctrlKey || e.altKey || e.metaKey);
+
   const isShift = code => code === 'ShiftLeft' || code === 'ShiftRight';
   const VOLUME_KEYS = { Minus: -1, NumpadSubtract: -1, Equal: 1, NumpadAdd: 1 };
   const MUTE_KEYS = ['Digit0', 'Numpad0'];
@@ -140,6 +144,7 @@
     document.addEventListener('pointerlockerror', () => onLockChange(false));
 
     window.addEventListener('keydown', e => {
+      if (isBrowserShortcut(e)) return;
       if (KEYS_KEPT_FROM_PAGE.includes(e.code)) e.preventDefault();
       controls.keyDown(e.code, e.repeat);
     });
@@ -169,5 +174,5 @@
     return controls;
   }
 
-  Object.assign(ED, { Controls, setupInput, MOUSE_STEERING, KEY_STEERING });
+  Object.assign(ED, { Controls, setupInput, isBrowserShortcut, MOUSE_STEERING, KEY_STEERING });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});
