@@ -316,3 +316,22 @@ test('changing down to 1st at top speed slows the car, without spinning the engi
     assert.ok(slowed[1] > slowed[5] * 1.2, `${id}: 1st brakes harder than 5th`);
   }
 });
+
+test('brushing past a tree scrapes off a little speed; it does not stop the car dead', () => {
+  const pass = (side, speed) => {
+    const car = new ED.Car();
+    car.speed = speed;
+    let crashed = false;
+    for (let i = 0; i < 90; i++) { car.update(1 / 60, idle, 'road'); crashed = car.collideWithTrees([{ x: side, z: 12, radius: 0.3 }]) || crashed; }
+    return { car, crashed };
+  };
+  const reach = ED.VEHICLES.car.body.radius + 0.3;
+  const brush = pass(reach - 0.005, 15);                    // half a centimetre too close
+  assert.ok(brush.car.lastObstacle, 'it touched');
+  assert.ok(!brush.crashed && brush.car.speed > 13, `slowed to ${brush.car.speed.toFixed(1)} m/s`);
+  assert.ok(brush.car.z > 14, 'and got past');
+  const hit = pass(reach * 0.5, 15);
+  assert.ok(hit.crashed && hit.car.speed === 0, 'a real hit still stops it');
+  const nudge = pass(0, 1.5);                               // creeping straight into it
+  assert.ok(!nudge.crashed && nudge.car.z < 12 - reach, 'and it never creeps through');
+});

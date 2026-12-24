@@ -31,6 +31,7 @@
   };
 
   const CRASH_SPEED = 2;                // m/s; hitting a tree faster than this is a crash
+  const BRUSH_SPEED = 0.3;              // m/s; scraping past a tree slower than this, it stops
   const TREE_CHECK_STEP = 0.3;          // metres between checks for trees along the way it came
   // Past the grip limit the front tyres slide: turning the wheel further still turns the
   // vehicle a little more (so it keeps following the wheel), and scrubs off speed.
@@ -223,7 +224,8 @@
     }
 
     // Pushes the car out of any tree it overlaps. A hit faster than CRASH_SPEED kills
-    // all speed and, in 2nd to 5th, stalls the engine. Returns true on a crash.
+    // all speed and, in 2nd to 5th, stalls the engine. A lighter touch only takes away the
+    // speed into the tree, so the car scrapes past it. Returns true on a crash.
     // A fast vehicle moves a metre or more between frames, enough to jump past a thin tree,
     // so the way it came since the last update is checked in short steps too.
     collideWithTrees(trees) {
@@ -233,26 +235,31 @@
       const moved = Math.hypot(toX - from.x, toZ - from.z), steps = Math.max(1, Math.ceil(moved / TREE_CHECK_STEP));
       const reach = Math.max(...circles.map(Math.abs)) + radius + moved;
       const near = trees.filter(t => Math.abs(t.x - toX) < reach + t.radius && Math.abs(t.z - toZ) < reach + t.radius);
-      let hit = null;
-      for (let i = 1; i <= steps && !hit && near.length > 0; i++) {
-        this.x = from.x + (toX - from.x) * (i / steps);
-        this.z = from.z + (toZ - from.z) * (i / steps);
-        hit = this.pushOutOfTrees(near);
+      let crashed = false;
+      if (near.length > 0) {
+        this.x = from.x;
+        this.z = from.z;
+        for (let i = 0; i < steps && !crashed; i++) {
+          this.x += (toX - from.x) / steps;
+          this.z += (toZ - from.z) / steps;
+          crashed = this.pushOutOfTrees(near);
+          if (this.speed === 0) break;
+        }
       }
-      if (hit === 'crash') {
+      if (crashed) {
         this.crashes++;
         if (!(this.gear === 'N' || LAUNCH_GEARS.includes(this.gear))) this.stall();
       }
       this.settle();
-      return hit === 'crash';
+      return crashed;
     }
 
-    // One check where the car is now. Returns null (free, or only brushing past), 'stop' or 'crash'.
+    // One check where the car is now. Returns true on a crash.
     pushOutOfTrees(trees) {
       const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
       const travel = this.heading + this.slip, tx = Math.sin(travel), tz = Math.cos(travel);   // sliding, it moves another way than it points
       const { circles, radius } = this.spec.body;
-      let hit = null;
+      let crashed = false;
       for (const offset of circles) {
         for (const tree of trees) {
           const cx = this.x + fx * offset, cz = this.z + fz * offset;
@@ -268,14 +275,14 @@
 
           const speedIntoTree = -(tx * nx + tz * nz) * this.speed;
           if (speedIntoTree > 0) {
-            if (speedIntoTree >= CRASH_SPEED) hit = 'crash';
-            else hit = hit || 'stop';
             this.lastObstacle = tree;
-            this.speed = 0;
+            if (speedIntoTree >= CRASH_SPEED) crashed = true;
+            const past = Math.sqrt(Math.max(0, this.speed * this.speed - speedIntoTree * speedIntoTree));
+            this.speed = crashed || past < BRUSH_SPEED ? 0 : Math.sign(this.speed) * past;
           }
         }
       }
-      return hit;
+      return crashed;
     }
 
     // The ocean road's fence (and the mountain road's guardrail, track.fence): a solid
