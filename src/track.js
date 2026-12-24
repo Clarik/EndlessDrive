@@ -43,7 +43,7 @@
       name: 'Straight',
       bends: [{ amp: 30, len: 420 }, { amp: 6, len: 140 }],    // long straights, very gentle bends
       roadHalfWidth: 4.5, pathOffset: 18,
-      treesPerCell: 35, clearing: 4,
+      treesPerCell: 35, clearing: 4, leafyShare: 0.35,
       fog: [60, 200], light: 1,
       // rise: the road's hills, { amp: metres up, len: metres along per radian }
       rise: [{ amp: 5, len: 220 }, { amp: 1.5, len: 80 }],                       // up to 4% slope
@@ -53,7 +53,7 @@
       name: 'Semi straight',
       bends: [{ amp: 40, len: 130 }, { amp: 14, len: 55 }, { amp: 5, len: 24 }],
       roadHalfWidth: ROAD_HALF_WIDTH, pathOffset: 16,
-      treesPerCell: 45, clearing: 2.5,
+      treesPerCell: 45, clearing: 2.5, leafyShare: 0.25,
       fog: [40, 160], light: 1,
       rise: [{ amp: 9, len: 180 }, { amp: 3, len: 70 }],                         // up to 9% slope
       hills: [{ amp: 6, size: 90 }, { amp: 1.5, size: 28 }],
@@ -71,7 +71,7 @@
       name: 'Ocean road',
       bends: [{ amp: 30, len: 150 }, { amp: 8, len: 55 }],    // a winding coast road
       roadHalfWidth: ROAD_HALF_WIDTH, pathOffset: 16,
-      treesPerCell: 16, clearing: 3, rockShare: 0.45,          // open land: few trees, some rocks
+      treesPerCell: 16, clearing: 3, rockShare: 0.45, leafyShare: 0.4,   // open land: few trees, some rocks
       fog: [80, 280], light: 1.1, clouds: 0.35,                // bright, and you can see far out to sea
       rise: [{ amp: 4, len: 150 }, { amp: 1.2, len: 50 }],     // up to 5% slope
       hills: [{ amp: 5, size: 90 }, { amp: 1.2, size: 25 }],
@@ -97,7 +97,7 @@
       name: 'Normal road',
       bends: [{ amp: 45, len: 260 }, { amp: 12, len: 95 }],   // wide, easy bends
       roadHalfWidth: 3.75, pathOffset: 18,
-      treesPerCell: 7, clearing: 4,                             // a few trees among the fields
+      treesPerCell: 7, clearing: 4, leafyShare: 0.7,            // a few trees among the fields
       fog: [80, 300], light: 1.1,
       rise: [{ amp: 5, len: 200 }, { amp: 1.5, len: 75 }],     // gentle, up to 4.5%
       hills: [{ amp: 2.5, size: 150 }, { amp: 0.6, size: 45 }], // nearly flat farmland

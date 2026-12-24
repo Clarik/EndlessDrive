@@ -65,8 +65,12 @@
     return trees;
   }
 
+  // Leafy trees with round crowns grow among the firs, a share of them that depends on the
+  // course. It comes from the tree's own shade, so no tree moves and it is always the same kind.
+  const isLeafy = (tree, course) => (tree.shade * 7919) % 1 < (course.leafyShare || 0);
+
   // What to call one of the things above when the car hits it.
   const obstacleName = item => (item.rock ? 'rock' : item.house ? 'house' : item.pole ? 'street light' : 'tree');
 
-  Object.assign(ED, { obstacleName, CELL_SIZE, cellOf, treesForCell, HOUSE_RADIUS });
+  Object.assign(ED, { obstacleName, isLeafy, CELL_SIZE, cellOf, treesForCell, HOUSE_RADIUS });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

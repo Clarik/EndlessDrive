@@ -17,6 +17,7 @@
   const PIECES_PER_FRAME = 2;     // pieces built in each frame while driving ...
   const SPREAD_FRAMES = 20;       // ... or more, to be done in about this many frames
   const GROUND_STEP = 2.5;        // metres between ground mesh points
+  const PATCHES = [[14, 0.16], [47, 0.14]];   // lighter and darker patches in the ground: metres across, and how strong
   const ROAD_Y = 0.05, LINE_Y = 0.08, DIRT_Y = 0.04;   // lifted just above the ground
   const FENCE_POST_GAP = 2.5;     // metres between the sea fence's posts
   const FENCE_RAILS = [[0.45, 0.8], [0.95, 1.05]];     // bottom and top of each rail, above the ground
@@ -92,7 +93,7 @@
 
   // One square cell of hilly ground: a grid of points at the ground height, with
   // normals from the slope so the hills are lit and shaded.
-  function groundMesh(track, cellX, cellZ, material, coloured) {
+  function groundMesh(track, cellX, cellZ, material, plain, patches) {
     const THREE = globalThis.THREE;
     const n = Math.round(ED.CELL_SIZE / GROUND_STEP);
     const x0 = cellX * ED.CELL_SIZE, z0 = cellZ * ED.CELL_SIZE;
@@ -103,7 +104,7 @@
     }
     const count = (n + 1) * (n + 1);
     const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3);
-    const colours = coloured ? new Float32Array(count * 3) : null;   // sand, rock or fields
+    const colours = new Float32Array(count * 3);   // grass, sand, rock or fields, with patches
     for (let j = 0; j <= n; j++) {
       for (let i = 0; i <= n; i++) {
         const k = j * (n + 1) + i, at = (j + 1) * side + (i + 1);
@@ -111,7 +112,9 @@
         const sx = (h[at + 1] - h[at - 1]) / (2 * GROUND_STEP), sz = (h[at + side] - h[at - side]) / (2 * GROUND_STEP);
         const len = Math.sqrt(sx * sx + 1 + sz * sz);
         normals.set([-sx / len, 1 / len, -sz / len], k * 3);
-        if (colours) colours.set(track.groundColourAt(x0 + i * GROUND_STEP, z0 + j * GROUND_STEP), k * 3);
+        const x = x0 + i * GROUND_STEP, z = z0 + j * GROUND_STEP, colour = track.groundColourAt(x, z) || plain;
+        const shade = 1 + patches.reduce((sum, p) => sum + p.strength * p.noise(x / p.size, z / p.size), 0);
+        for (let c = 0; c < 3; c++) colours[k * 3 + c] = colour[c] * shade;
       }
     }
     const index = [];
@@ -124,7 +127,7 @@
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    if (colours) geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
     geometry.setIndex(index);
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, material);
@@ -157,8 +160,7 @@
       // Road, paint and dirt are drawn just in front of the ground, so they never flicker.
       const onTop = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
       this.materials = {
-        grass: new THREE.MeshLambertMaterial({ color: 0x3f6b2e }),
-        colouredGround: new THREE.MeshLambertMaterial({ vertexColors: true }),
+        ground: new THREE.MeshLambertMaterial({ vertexColors: true }),
         wall: new THREE.MeshLambertMaterial({ color: 0xffffff }),
         roof: new THREE.MeshLambertMaterial({ color: 0xffffff }),
         pole: new THREE.MeshLambertMaterial({ color: 0x8c9196 }),
@@ -176,6 +178,9 @@
       };
       this.trunkGeometry = new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, 0.5, 0);
       this.crownGeometry = new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0);
+      this.roundGeometry = new THREE.IcosahedronGeometry(1, 1).translate(0, 1, 0);   // the crown of a leafy tree
+      this.grass = new THREE.Color(0x3f6b2e).toArray();
+      this.patches = PATCHES.map(([size, strength], i) => ({ size, strength, noise: ED.valueNoise(ED.hashInts(seed, 4211, i)) }));
       this.rockGeometry = new THREE.DodecahedronGeometry(1, 0);
       this.postGeometry = new THREE.BoxGeometry(0.12, 1.15, 0.12).translate(0, 0.45, 0);
       this.boxGeometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);   // stands on its base
@@ -292,8 +297,7 @@
     }
 
     buildGround(x, z) {
-      const coloured = this.track.groundColourAt(x * ED.CELL_SIZE, z * ED.CELL_SIZE) !== null;
-      const mesh = groundMesh(this.track, x, z, coloured ? this.materials.colouredGround : this.materials.grass, coloured);
+      const mesh = groundMesh(this.track, x, z, this.materials.ground, this.grass, this.patches);
       this.scene.add(mesh);
       return mesh;
     }
@@ -390,24 +394,39 @@
       }
       if (trees.length > 0) {
         const trunks = new THREE.InstancedMesh(this.trunkGeometry, this.materials.trunk, trees.length);
-        const crowns = new THREE.InstancedMesh(this.crownGeometry, this.materials.leaves, trees.length);
+        const round = trees.filter(tree => ED.isLeafy(tree, this.track.course)).length;
+        const cones = round < trees.length ? new THREE.InstancedMesh(this.crownGeometry, this.materials.leaves, trees.length - round) : null;
+        const balls = round > 0 ? new THREE.InstancedMesh(this.roundGeometry, this.materials.leaves, round) : null;
         const matrix = new THREE.Matrix4(), colour = new THREE.Color();
+        let cone = 0, ball = 0;
         trees.forEach((tree, i) => {
+          const x = tree.x - x0, z = tree.z - z0;
           const trunkHeight = tree.height * 0.35;
           const base = this.track.heightAt(tree.x, tree.z) - 0.4;   // a little into the ground, so slopes leave no gap
-          matrix.makeScale(tree.radius, trunkHeight + 0.4, tree.radius).setPosition(tree.x - x0, base, tree.z - z0);
+          matrix.makeScale(tree.radius, trunkHeight + 0.4, tree.radius).setPosition(x, base, z);
           trunks.setMatrixAt(i, matrix);
+          if (ED.isLeafy(tree, this.track.course)) {
+            // A leafy tree: a round crown, wider than it is high, in a warmer green.
+            const across = tree.height * 0.27;
+            matrix.makeScale(across, tree.height * 0.32, across * 0.94).setPosition(x, base + 0.4 + trunkHeight * 0.75, z);
+            balls.setMatrixAt(ball, matrix);
+            balls.setColorAt(ball++, colour.setHSL(0.21 + tree.shade * 0.09, 0.45, 0.2 + tree.shade * 0.1));
+            return;
+          }
           // Pines on the mountain are slimmer and darker.
           const pine = this.track.course.pines;
           const crownRadius = tree.height * (pine ? 0.14 : 0.22);
-          matrix.makeScale(crownRadius, tree.height * (pine ? 0.9 : 0.8), crownRadius).setPosition(tree.x - x0, base + 0.4 + trunkHeight * 0.6, tree.z - z0);
-          crowns.setMatrixAt(i, matrix);
-          if (pine) crowns.setColorAt(i, colour.setHSL(0.36 + tree.shade * 0.05, 0.35, 0.12 + tree.shade * 0.08));
-          else crowns.setColorAt(i, colour.setHSL(0.27 + tree.shade * 0.08, 0.45, 0.18 + tree.shade * 0.12));
+          matrix.makeScale(crownRadius, tree.height * (pine ? 0.9 : 0.8), crownRadius).setPosition(x, base + 0.4 + trunkHeight * 0.6, z);
+          cones.setMatrixAt(cone, matrix);
+          if (pine) cones.setColorAt(cone, colour.setHSL(0.36 + tree.shade * 0.05, 0.35, 0.12 + tree.shade * 0.08));
+          else cones.setColorAt(cone, colour.setHSL(0.27 + tree.shade * 0.08, 0.45, 0.18 + tree.shade * 0.12));
+          cone++;
         });
-        trunks.computeBoundingSphere();
-        crowns.computeBoundingSphere();
-        group.add(...shaded(trunks, crowns));
+        for (const mesh of [trunks, cones, balls]) {
+          if (!mesh) continue;
+          mesh.computeBoundingSphere();
+          group.add(...shaded(mesh));
+        }
       }
       this.scene.add(group);
       return { trees: items, group };

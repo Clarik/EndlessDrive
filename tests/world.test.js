@@ -240,3 +240,35 @@ test('the mirrors never overlap or leave the screen, however narrow the window',
     assert.ok(left.right < rear.left && rear.right < right.left, `${width}: overlapping`);
   }
 });
+
+test('leafy trees grow among the firs where the course has them, and each tree is drawn exactly once', () => {
+  for (const courseId of ED.COURSE_ORDER) {
+    const track = ED.createTrack(20261215, courseId), share = track.course.leafyShare || 0;
+    const world = new ED.World(new THREE.Scene(), track, 20261215);
+    world.update(track.roadX(0), 0);
+    let trees = 0, trunks = 0, round = 0, cones = 0;
+    for (const cell of world.treeCells.values()) {
+      trees += cell.trees.filter(t => ED.obstacleName(t) === 'tree').length;
+      for (const mesh of cell.group.children) {
+        if (mesh.geometry === world.trunkGeometry) trunks += mesh.count;
+        if (mesh.geometry === world.roundGeometry) round += mesh.count;
+        if (mesh.geometry === world.crownGeometry) cones += mesh.count;
+      }
+    }
+    assert.strictEqual(trunks, trees, courseId);
+    assert.strictEqual(round + cones, trees, courseId);
+    assert.ok(Math.abs(round / trees - share) < 0.15, `${courseId}: ${round} of ${trees} are leafy`);
+  }
+});
+
+test('the patches in the ground match where two squares meet, so no seams show', () => {
+  const track = ED.createTrack(5, 'semi'), world = new ED.World(new THREE.Scene(), track, 5);
+  const a = world.buildGround(0, 0).geometry.attributes.color, b = world.buildGround(0, 1).geometry.attributes.color;
+  const side = Math.round(Math.sqrt(a.count)), shades = new Set();
+  for (let i = 0; i < side; i++) {
+    const last = (side - 1) * side + i;
+    assert.ok(Math.abs(a.getY(last) - b.getY(i)) < 1e-6);
+    shades.add(a.getY(last).toFixed(4));
+  }
+  assert.ok(shades.size > 5, 'the grass is not one flat colour');
+});
