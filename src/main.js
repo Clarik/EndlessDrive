@@ -17,7 +17,18 @@
   const choices = new ED.Choices(browserStorage());     // the vehicle, course and so on from last time
   let track = ED.createTrack(SEED, choices.get('course'));
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+  } catch (err) {
+    // Without 3D graphics there is no game: say so instead of showing an empty page.
+    document.body.classList.add('no-graphics');
+    const message = document.getElementById('message');
+    message.textContent = 'This game needs 3D graphics (WebGL), and this browser has it turned off or missing. ' +
+      'Turn on "graphics acceleration" in the browser\u2019s settings, or try another browser.';
+    message.classList.add('visible');
+    return;
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.autoClear = false;
   renderer.shadowMap.enabled = true;

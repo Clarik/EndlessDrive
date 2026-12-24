@@ -68,3 +68,6 @@ kbd { background: #333; border: 1px solid #666; border-radius: 3px; padding: 0 4
 #shifter text { fill: #bbb; font-size: 14px; font-weight: 700; text-anchor: middle; }
 #shifter text.selected { fill: #e8b23a; }
 #stick-knob { fill: #ddd; stroke: #111; stroke-width: 2; }
+
+/* No 3D graphics: only the message that says so. */
+.no-graphics > :not(#message) { display: none; }
