@@ -7,7 +7,8 @@ direction. Steer with the mouse or the keyboard, and change gear yourself or let
 ## Run it
 
 Double-click `index.html`. It is a plain web page: no install, no build step and no
-server, and it works offline (three.js is included in `vendor/`).
+server, and it works offline (three.js is included in `vendor/`). It needs a browser with 3D
+graphics (WebGL), which every current one has.
 
 ## Controls
 
@@ -89,7 +90,7 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
   Asking for power in a higher gear at too low a speed stalls the engine.
 - Drive into a tree and the car stops dead. In 2nd to 5th the engine stalls too:
   shift to 1st (or R) to restart it, then steer or back out and head for the road.
-  The automatic restarts in 1st by itself.
+  The automatic restarts in 1st by itself. Only brushing past a tree costs a little speed.
 - Grass is slow and slippery, dirt is in between, and the road has the most grip.
   Steer harder than the grip allows and the front tyres slide and scrub off speed.
 - Courses: **Straight** has long straights and a wider road; **Semi straight** winds;
@@ -135,6 +136,12 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
 - Go more than 150 m from the road and a 10 second countdown starts. Get back in time,
   or you are put back in the middle of the road, stopped and in neutral.
 - The rear-view and side mirrors are small live views behind the car.
+- Brake lights come on when you brake, and reversing lights in reverse. The traffic's brake
+  lights show when it slows down for something, so watch the vehicle ahead.
+- The sky has a sun and drifting clouds, and trees, houses and vehicles cast shadows. The
+  forest is under heavy cloud, with no sun to be seen.
+- You can drive as far as you like: the picture stays steady even hundreds of kilometres
+  along, and new land is built a little at a time to keep the drive smooth.
 
 ## Sound
 
@@ -192,7 +199,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 
 ## Tests
 
-The game logic (road, hills, forest, steering, gear stick, gearboxes, control modes, vehicle physics, the sea fence and fish, the mountain and normal roads, traffic and bumps, self-driving with every vehicle and among traffic, rescue, and the sound, run against a stand-in for the browser's audio) has tests
+The game logic (road, hills, forest, steering, gear stick, gearboxes, control modes, vehicle physics, the sea fence and fish, the mountain and normal roads, traffic and bumps, self-driving with every vehicle and among traffic, rescue, the sky and shadows, saved choices, and the sound, run against a stand-in for the browser's audio) has tests
 that run in Node.js 20 or newer:
 
 ```
