@@ -218,3 +218,14 @@ test('being put back on the road far away builds what is around there at once', 
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) assert.ok(world.treeCells.has((cx + i) + ',' + (cz + j)));
   assert.ok(world.roadPieces.has(ED.cellOf(5000)) && !world.roadPieces.has(0));
 });
+
+test('the mirrors take turns: all at first, then never more than two pictures in a frame', () => {
+  const mirrors = new ED.Mirrors(null), drawn = [];
+  mirrors.renderer = { setRenderTarget(t) { if (t) drawn.push(mirrors.mirrors.find(m => m.target === t).spec.name); }, clear() {}, render() {} };
+  const frames = [];
+  for (let i = 0; i < 5; i++) {
+    mirrors.renderViews(new THREE.Scene(), { x: 0, y: 0, z: 0, heading: 0, pitch: 0, spec: ED.VEHICLES.car });
+    frames.push(drawn.splice(0).join(' '));
+  }
+  assert.deepStrictEqual(frames, ['rear left right', 'left right', 'rear', 'left right', 'rear']);
+});

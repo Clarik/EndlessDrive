@@ -1,5 +1,7 @@
 // Rear-view and side mirrors. Each mirror is a small, low-resolution picture from a
 // camera on the car looking backwards, shown flipped left to right like a real mirror.
+// Each picture draws the world once more, so the mirrors take turns: the rear one in one
+// frame, the two side ones in the next.
 (function (ED) {
   'use strict';
 
@@ -25,6 +27,7 @@
     constructor(renderer) {
       const THREE = globalThis.THREE;
       this.renderer = renderer;
+      this.frame = 0;
       this.overlay = new THREE.Scene();
       this.overlayCamera = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
       const frameMaterial = new THREE.MeshBasicMaterial({ color: 0x111111 });
@@ -60,10 +63,13 @@
       }
     }
 
-    // Draws each mirror's picture. Call before rendering the main view.
+    // Draws the pictures of the mirrors whose turn it is (all of them the first time).
+    // Call every frame before rendering the main view.
     renderViews(scene, car) {
+      const frame = this.frame++;
       const sin = Math.sin(car.heading), cos = Math.cos(car.heading);
       for (const m of this.mirrors) {
+        if (frame > 0 && (m.spec.name === 'rear') !== (frame % 2 === 0)) continue;
         const [mx, my, mz] = mountOf(car.spec, m.spec.name);
         // Mirrors ride on the car: lifted by the ground height and tilted with the nose.
         const lift = mz * Math.tan(car.pitch || 0);
