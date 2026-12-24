@@ -4,7 +4,6 @@
 
   const THREE = globalThis.THREE;
   const SEED = 20261215;
-  const SKY = 0x9cc3d8;
   const CRASH_MESSAGE_TIME = 2.5;   // seconds
   const FENCE_MESSAGE_TIME = 1.5;   // seconds
   const BUMP_MESSAGE_TIME = 1.5;    // seconds
@@ -20,24 +19,8 @@
   document.body.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 40, 160);
-  const skyLight = new THREE.HemisphereLight(0xdfefff, 0x34502a, 0.9);
-  scene.add(skyLight);
-  const sun = new THREE.DirectionalLight(0xfff2d6, 1.4);
-  sun.position.set(40, 80, 20);
-  scene.add(sun);
-
-  // Each course has its own light: the forest is darker and mistier.
-  function applyCourseLight() {
-    const { fog, light } = track.course;
-    scene.background.set(SKY).multiplyScalar(light);
-    scene.fog.color.copy(scene.background);
-    [scene.fog.near, scene.fog.far] = fog;
-    skyLight.intensity = 0.9 * light;
-    sun.intensity = 1.4 * light;
-  }
-  applyCourseLight();
+  const sky = new ED.Sky(scene);     // the sky, the fog and the light
+  sky.setCourse(track.course);
 
   const camera = new THREE.PerspectiveCamera(65, 1, 0.3, 400);
   const world = new ED.World(scene, track, SEED);
@@ -132,7 +115,7 @@
     ocean.setTrack(track);
     traffic.setTrack(track);
     car.ground = track;
-    applyCourseLight();
+    sky.setCourse(track.course);
     putCarOnRoad();
     hud.showControls(controls, gearbox, track);
   }
@@ -274,6 +257,7 @@
     if (rescue.update(dt, track.distanceFromRoad(car.x, car.z))) putCarOnRoad();
 
     ocean.update(dt, car);
+    sky.update(dt);
     sound.update(dt, {
       car, track, traffic: traffic.active ? traffic : null,
       throttle, brake: pedals.brake, handbrake: pedals.handbrake, surface,

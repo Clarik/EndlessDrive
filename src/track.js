@@ -63,7 +63,7 @@
       bends: [{ amp: 22, len: 55 }, { amp: 9, len: 20 }, { amp: 2.5, len: 9 }],
       roadHalfWidth: 2.8, pathOffset: 14,                      // a narrow, twisty lane
       treesPerCell: 110, clearing: 1.2,                         // trees close to the edge
-      fog: [12, 65], light: 0.5,                                // dark and misty
+      fog: [12, 65], light: 0.5, clouds: 0.75,                  // dark and misty
       rise: [{ amp: 5, len: 110 }, { amp: 1.5, len: 40 }, { amp: 0.2, len: 12 }], // short climbs and dips, up to 10%
       hills: [{ amp: 9, size: 60 }, { amp: 2.2, size: 22 }, { amp: 0.35, size: 7 }], // steep, bumpy ground
     },
@@ -72,7 +72,7 @@
       bends: [{ amp: 30, len: 150 }, { amp: 8, len: 55 }],    // a winding coast road
       roadHalfWidth: ROAD_HALF_WIDTH, pathOffset: 16,
       treesPerCell: 16, clearing: 3, rockShare: 0.45,          // open land: few trees, some rocks
-      fog: [80, 280], light: 1.1,                              // bright, and you can see far out to sea
+      fog: [80, 280], light: 1.1, clouds: 0.35,                // bright, and you can see far out to sea
       rise: [{ amp: 4, len: 150 }, { amp: 1.2, len: 50 }],     // up to 5% slope
       hills: [{ amp: 5, size: 90 }, { amp: 1.2, size: 25 }],
       // The sea's side (+1 is the driver's left), the gap from the road's edge to the

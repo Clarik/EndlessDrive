@@ -172,6 +172,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | `src/car.js` | Engine, gears, automatic clutch, brakes, steering, tree crashes and the sea fence, for any vehicle |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
 | `src/traffic.js` | Two-way traffic: lanes, following, bumps with weight, getting back into the lane |
+| `src/sky.js` | The sky with its sun and clouds, the fog, and the light of each course |
 | `src/world.js` | Builds and removes the hilly ground, fields, road, forest, rocks, houses, street lights, guardrails and far mountain peaks around the car |
 | `src/ocean.js` | The sea on the Ocean road: waves and fish |
 | `src/carModel.js` | The 3D model of each vehicle, in any paint colour for traffic |
