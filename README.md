@@ -112,7 +112,10 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
   faster bends.
 - Traffic (Mountain road and Normal road only): one lane each way with a dashed centre
   line. Cars, big SUVs, buses, trucks and motorbikes drive in both lanes, keep to their
-  own lane, slow down for bends and for a slower vehicle ahead, and never overtake.
+  own lane, slow down for bends, and never overtake. They drive like real drivers: they
+  pull away briskly, keep a gap that grows with their speed, brake early and gently for
+  something slow or standing in their lane (you too) and hard only if it turns up
+  suddenly, and slow down a little to pass something standing close beside their lane.
   At most 12 are near you at a time; they appear far ahead or behind and disappear far
   away. Hit one and it is pushed: the heavier it is, the less it moves (a truck barely
   moves, a motorbike is knocked aside), and you lose speed too. After a short pause the
@@ -183,6 +186,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | `src/choices.js` | Keeps your vehicle, course, gearbox, controls and camera for the next visit |
 | `src/car.js` | Engine, gears, automatic clutch, brakes, steering, tree crashes and the sea fence, for any vehicle |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
+| `src/driver.js` | How a driver in the traffic decides to speed up, follow, slow down and stop |
 | `src/traffic.js` | Two-way traffic: lanes, following, bumps with weight, getting back into the lane |
 | `src/sky.js` | The sky with its sun and clouds, the fog, and the light and shadows of each course |
 | `src/world.js` | Builds and removes the hilly ground, fields, road, forest, rocks, houses, street lights, guardrails and far mountain peaks around the car |

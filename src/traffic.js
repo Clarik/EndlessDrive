@@ -4,7 +4,9 @@
 // Each vehicle is one of the five vehicle types (car, SUV, bus, truck, motorbike) and
 // drives in its own lane, on the right for its direction: towards +z on the driver's right
 // (-x side), towards -z on the other side. It keeps its own cruising speed, slows down for
-// bends and for anything slower in its lane ahead (the player too), and never overtakes.
+// bends and never overtakes. For anything in its way (the player too) it brakes the way a
+// real driver does, and it eases off to pass something standing close beside its lane; see
+// driver.js for how it decides.
 // Vehicles appear far ahead and behind the player and are removed when they get far away,
 // so there are only a few at a time.
 //
@@ -45,13 +47,13 @@
   const LOOK_AHEAD_PER_MS = 0.3;    // ... this many for each m/s of speed
   const BEND_ACCEL = 2.5;           // m/s^2 sideways it allows in bends: traffic is careful
   const PLAN_BRAKING = 3;           // m/s^2 it plans to slow down at, for a bend ahead
-  const BRAKING = 4;                // m/s^2 normal braking ...
-  const HARD_BRAKING = 8;           // ... and when something is close ahead
-  const FOLLOW_MIN_GAP = 6;         // metres between bumpers when stopped behind something ...
-  const FOLLOW_TIME_GAP = 1.6;      // ... plus this many seconds of travel when moving
-  const FOLLOW_GAIN = 0.5;          // m/s of speed per metre the gap is off
+  const BEND_BRAKING = 4;           // m/s^2 at most, for a bend
+  const FOOT_DOWN = 40;             // m/s^3: how fast it goes for the brake ...
+  const FOOT_UP = 6;                // ... and how gently it goes back to the gas
+  const BRAKE_LIGHT_AT = 0.7;       // m/s^2; slowing down harder than this takes the brake
   const BRAKE_LIGHT_TIME = 0.4;     // seconds the brake lights stay on at least, so they don't flicker
-  const LOOK_FOR_LEADER = 90;       // metres ahead it watches its lane
+  const LOOK_FOR_LEADER = 110;      // metres ahead it watches its lane
+  const STANDING = 2;               // m/s; anything slower than this counts as standing
 
   // Bumps.
   const BOUNCE = 0.3;               // 0 is a dead stop, 1 a perfect bounce
@@ -205,7 +207,7 @@
         paint: PAINTS[Math.floor(this.random() * PAINTS.length)],
         x: at.x, z: at.z, heading: laneHeading(track, at.z, dir), speed: 0,
         state: 'drive', vx: 0, vz: 0, spin: 0, wait: 0, rejoining: false, troubleFor: 0, knockedFor: 0,
-        turnRate: 0, wheelSteer: 0, wheelSpin: 0, slip: 0, braking: false, brakeFor: 0, y: 0, pitch: 0, roll: 0, grade: 0,
+        turnRate: 0, wheelSteer: 0, wheelSpin: 0, slip: 0, pedal: 0, braking: false, brakeFor: 0, y: 0, pitch: 0, roll: 0, grade: 0,
       };
       v.speed = Math.min(v.cruise, this.bendSpeed(v));
       ED.settleOnGround(v, track);
@@ -258,22 +260,10 @@
       const maxCurve = Math.tan((ED.MAX_WHEEL_ANGLE / spec.steeringRatio) * Math.PI / 180) / spec.wheelbase;
       const curve = clamp((2 * Math.sin(off)) / Math.max(1, Math.hypot(dx, dz)), -maxCurve, maxCurve);
 
-      let target = Math.min(v.cruise, this.bendSpeed(v));
-      if (v.rejoining) target = Math.min(target, REJOIN_SPEED);
-      const leader = this.leaderIn(v.x, v.z, v.dir, v.laneD, halfLength(spec), others, v);
-      let braking = BRAKING;
-      if (leader) {
-        const wanted = FOLLOW_MIN_GAP + FOLLOW_TIME_GAP * v.speed;
-        target = Math.min(target, Math.max(0, leader.speed + (leader.gap - wanted) * FOLLOW_GAIN));
-        if (leader.gap < 1.5) target = 0;
-        if (leader.gap < wanted * 0.6) braking = HARD_BRAKING;
-      }
-      v.leader = leader;
-      if (target > v.speed) v.speed = Math.min(target, v.speed + v.accel * dt);
-      else v.speed = Math.max(target, v.speed - braking * dt);
-      // Brake lights: slowing down for real, or standing still behind something.
-      v.brakeFor = v.speed - target > 0.4 || (target < 0.3 && v.speed < 0.3) ? BRAKE_LIGHT_TIME : v.brakeFor - dt;
-      v.braking = v.brakeFor > 0;
+      v.leader = this.leaderIn(v.x, v.z, v.dir, v.laneD, halfLength(spec), others, v);
+      const limit = Math.min(this.bendSpeed(v), this.passingLimit(v, others));
+      const wanted = ED.driverAccel(v.speed, v.rejoining ? Math.min(v.cruise, REJOIN_SPEED) : v.cruise, v.accel, v.leader);
+      this.press(dt, v, Math.min(wanted, Math.max(-BEND_BRAKING, (limit - v.speed) / 0.2)));
 
       v.heading += curve * v.speed * dt;
       v.x += Math.sin(v.heading) * v.speed * dt;
@@ -286,6 +276,35 @@
         const angleError = Math.abs(wrapAngle(laneHeading(track, v.z, v.dir) - v.heading));
         if (sideError < BACK_IN_LANE && angleError < BACK_IN_LANE_ANGLE) v.rejoining = false;
       }
+    }
+
+    // Works the pedals: `wanted` is the speed change (m/s^2) the driver is after. The foot goes
+    // for the brake quickly and back to the gas gently.
+    press(dt, v, wanted) {
+      const waiting = v.speed < 0.3 && wanted < 0.3;
+      if (waiting) wanted = -1;                 // rolls the last few centimetres and stops
+      v.pedal += clamp(wanted - v.pedal, -FOOT_DOWN * dt, FOOT_UP * dt);
+      v.speed = Math.max(0, v.speed + v.pedal * dt);
+      if (v.speed === 0) v.pedal = Math.max(0, v.pedal);
+      // Brake lights: slowing down for real, or standing still behind something.
+      v.brakeFor = v.pedal < -BRAKE_LIGHT_AT || waiting ? BRAKE_LIGHT_TIME : v.brakeFor - dt;
+      v.braking = v.brakeFor > 0;
+    }
+
+    // The fastest it goes past things standing close beside its lane (m/s).
+    passingLimit(v, others) {
+      const track = this.track, t = roadTangent(track, v.z, v.dir);
+      let limit = Infinity;
+      for (const b of others) {
+        if (b === v || (v.leader && b === v.leader.body)) continue;
+        const along = (b.x - v.x) * t.x + (b.z - v.z) * t.z, reach = halfLength(b.spec) + halfLength(v.spec);
+        if (along < -reach || along > LOOK_FOR_LEADER) continue;
+        const vb = velocityOf(b);
+        if (Math.hypot(vb.x, vb.z) > STANDING) continue;
+        const room = Math.abs(track.distanceFromRoad(b.x, b.z) - v.laneD) - b.spec.halfWidth - v.spec.halfWidth;
+        limit = Math.min(limit, ED.passingSpeed(v.cruise, room, along - reach));
+      }
+      return limit;
     }
 
     // After a bump: slide and spin to a stop, wait, turn round if it has to, then rejoin.
@@ -304,7 +323,7 @@
         v.speed = v.vx * Math.sin(v.heading) + v.vz * Math.cos(v.heading);   // for the wheels
         v.turnRate = 0;
         if (slower < 0.3 && v.knockedFor > 0.3) {
-          Object.assign(v, { state: 'wait', wait: RECOVER_PAUSE, vx: 0, vz: 0, spin: 0, speed: 0 });
+          Object.assign(v, { state: 'wait', wait: RECOVER_PAUSE, vx: 0, vz: 0, spin: 0, speed: 0, pedal: 0 });
         }
         return;
       }
