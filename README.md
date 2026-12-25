@@ -118,7 +118,9 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
   suddenly, and slow down a little to pass something standing close beside their lane.
   At most 12 are near you at a time; they appear far ahead or behind and disappear far
   away. Hit one and it is pushed: the heavier it is, the less it moves (a truck barely
-  moves, a motorbike is knocked aside), and you lose speed too. After a short pause the
+  moves, a motorbike is knocked aside). For you it is like hitting a tree that gives way:
+  your car is held up for up to about a second, longer the harder you hit, and the gas
+  does nothing until it lets go. A light touch only costs a little speed. After a short pause the
   pushed vehicle turns back into its lane and drives on. A vehicle that cannot get back
   (for example stuck against the guardrail) is removed after a while. Traffic can bump
   into other traffic the same way.

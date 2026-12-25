@@ -31,6 +31,11 @@
   };
 
   const CRASH_SPEED = 2;                // m/s; hitting a tree faster than this is a crash
+  // Running into something that can move (a vehicle) shoves it away, and holds the car up for a
+  // moment: the gas does nothing and the crumpled metal drags on the road.
+  const HOLD_PER_MS = 1 / 10;           // seconds held for each m/s of the hit above CRASH_SPEED ...
+  const HOLD_MAX = 1.2;                 // ... but no longer than this
+  const HOLD_DRAG = 10;                 // m/s^2 it loses while it is held
   const BRUSH_SPEED = 0.3;              // m/s; scraping past a tree slower than this, it stops
   const TREE_CHECK_STEP = 0.3;          // metres between checks for trees along the way it came
   // Past the grip limit the front tyres slide: turning the wheel further still turns the
@@ -102,6 +107,7 @@
       this.lastObstacle = null;     // the tree, rock, house or street light it last ran into
       this.touchingFence = false;   // rubbing along a fence or guardrail (for the scrape sound)
       this.fenceImpact = 0;         // m/s into the fence at the last check (for the hit sound)
+      this.heldFor = 0;             // seconds it is still held up after running into something
       // The car never leaves the ground: y is always the ground height under its centre,
       // and pitch and roll come from the ground under the wheels. There is no flying.
       this.ground = null;           // anything with heightAt(x, z); null means flat
@@ -140,6 +146,14 @@
       return (Math.abs(this.speed) / v.wheelRadius) * Math.abs(v.gears[gear] || 0) * v.finalDrive * RPM_PER_RAD_S;
     }
 
+    // It ran into something that moves, at `closing` m/s. Thrown backwards, it is held until
+    // it has stopped, so it doesn't go on rolling the wrong way.
+    holdUp(closing) {
+      if (closing < CRASH_SPEED) return;
+      const thrownBack = this.speed < 0 && this.gear !== 'R' ? -this.speed / HOLD_DRAG : 0;
+      this.heldFor = Math.max(this.heldFor, Math.min(HOLD_MAX, (closing - CRASH_SPEED) * HOLD_PER_MS), thrownBack);
+    }
+
     stall() {
       this.stalled = true;
       this.rpm = 0;
@@ -150,7 +164,9 @@
       const v = this.spec;
       const surface = SURFACES[surfaceName] || SURFACES.grass;
       const grip = surface.grip * v.grip;
-      const throttle = this.stalled ? 0 : controls.throttle;
+      const held = this.heldFor > 0;
+      this.heldFor = Math.max(0, this.heldFor - dt);
+      const throttle = this.stalled || held ? 0 : controls.throttle;
       const ratio = (v.gears[this.gear] || 0) * v.finalDrive;
       const wheelRpm = (this.speed / v.wheelRadius) * ratio * RPM_PER_RAD_S;
 
@@ -183,7 +199,7 @@
       // rolls back on a hill if nothing holds it); everything else only slows it down.
       const downhillPull = -GRAVITY * Math.sin(this.pitch);
       this.speed += (driveForce / v.mass + downhillPull) * dt;
-      const slowing = surface.rolling * GRAVITY +
+      const slowing = surface.rolling * GRAVITY + (held ? HOLD_DRAG : 0) +
         (v.airDrag * this.speed * this.speed +
           controls.brake * v.brakeForce +
           (controls.handbrake ? v.handbrakeForce : 0)) / v.mass;
@@ -340,7 +356,7 @@
 
     // Puts the car down at a spot, stopped and in neutral with the engine running.
     placeAt(x, z, heading) {
-      Object.assign(this, { x, z, heading, speed: 0, slip: 0, turnRate: 0, gear: 'N', stalled: false, rpm: this.spec.idleRpm, cameFrom: null });
+      Object.assign(this, { x, z, heading, speed: 0, slip: 0, turnRate: 0, gear: 'N', stalled: false, rpm: this.spec.idleRpm, cameFrom: null, heldFor: 0 });
       this.settle();
     }
   }

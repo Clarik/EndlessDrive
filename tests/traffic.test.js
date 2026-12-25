@@ -104,7 +104,7 @@ function sideHit(typeId, { courseId = 'country', kmh = 50, playerVehicle = 'car'
   car.placeAt(meet.x + 7 * n, meet.z - 7 * s * n, Math.atan2(-n, s * n));
   car.speed = kmh / 3.6;
   const start = { x: v.x, z: v.z };
-  const result = { hit: false, knockSpeed: 0, pushedAside: 0, backInLane: null, carSpeedAfter: null };
+  const result = { hit: false, sinceHit: 0, left: false, knockSpeed: 0, pushedAside: 0, backInLane: null, carSpeedAfter: null };
   for (let t = 0; t < 25; t += DT) {
     car.update(DT, { throttle: 0, brake: result.hit ? 1 : 0, handbrake: false, wheelAngle: 0, shifting: false }, track.surfaceAt(car.x, car.z));
     const hits = traffic.update(DT, car, null);
@@ -115,6 +115,8 @@ function sideHit(typeId, { courseId = 'country', kmh = 50, playerVehicle = 'car'
     }
     if (result.hit) {
       result.pushedAside = Math.max(result.pushedAside, Math.abs(track.distanceFromRoad(v.x, v.z) - v.laneD));
+      // The crash leaves the player's car standing in the lane; after a while it drives off.
+      if (!result.left && (result.sinceHit += DT) > 5) { car.placeAt(car.x + 60 * n, car.z - 60 * s * n, 0); result.left = true; }
       if (result.backInLane === null && v.state === 'drive' && !v.rejoining) result.backInLane = t;
     }
     if (!traffic.vehicles.includes(v)) break;

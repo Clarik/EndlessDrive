@@ -7,7 +7,8 @@
   const CRASH_MESSAGE_TIME = 2.5;   // seconds
   const FENCE_MESSAGE_TIME = 1.5;   // seconds
   const BUMP_MESSAGE_TIME = 1.5;    // seconds
-  const BUMP_MESSAGE_SPEED = 2;     // m/s; softer bumps show no message
+  const BUMP_MESSAGE_SPEED = 2;     // m/s; softer bumps show no message ...
+  const BUMP_CRASH_SPEED = 5;       // ... and harder ones are called a crash
   const CAMERA_CLEARANCE = 1.2;     // the chase camera stays at least this far above the ground
   // How far behind and above the vehicle the chase camera sits comes from the vehicle.
 
@@ -234,7 +235,7 @@
     }
     if (sinceCrash < CRASH_MESSAGE_TIME) return `Crashed into a ${ED.obstacleName(car.lastObstacle)}! Back out in R or steer away in 1st`;
     if (sinceFenceHit < FENCE_MESSAGE_TIME) return track.coast ? 'The fence keeps you off the beach' : 'The guardrail keeps you on the road';
-    if (sinceBump < BUMP_MESSAGE_TIME) return `You bumped into a ${bumpedInto}`;
+    if (sinceBump < BUMP_MESSAGE_TIME) return bumpedInto;
     if (surface === 'grass') return 'Off road';
     return '';
   }
@@ -279,7 +280,7 @@
       sound.hit('vehicle', hit.closing);
       if (hit.closing < BUMP_MESSAGE_SPEED) continue;
       sinceBump = 0;
-      bumpedInto = hit.vehicle.spec.name.toLowerCase();
+      bumpedInto = `${hit.closing < BUMP_CRASH_SPEED ? 'You bumped' : 'Crashed'} into a ${hit.vehicle.spec.name.replace(/^[A-Z][a-z]/, start => start.toLowerCase())}`;
     }
     // How hard each hit sounds: the speed a tree took away, and the speed into the fence.
     const speedBefore = Math.abs(car.speed);

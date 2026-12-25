@@ -12,7 +12,8 @@
 //
 // Bumps: when the player hits a vehicle, or two vehicles touch, both are pushed apart with
 // their weights (an impulse, like snooker balls with a little bounce), so a truck barely
-// moves and a motorbike is knocked aside. A pushed vehicle slides and spins to a stop,
+// moves and a motorbike is knocked aside. The player's car is also held up for a moment
+// (Car.holdUp). A pushed vehicle slides and spins to a stop,
 // waits a moment, turns back the way its lane goes and steers back into it, then drives on.
 // One that can't get back within GIVE_UP_TIME is removed, so none is stuck for ever.
 (function (ED) {
@@ -57,7 +58,8 @@
 
   // Bumps.
   const BOUNCE = 0.3;               // 0 is a dead stop, 1 a perfect bounce
-  const KNOCK_THRESHOLD = 0.4;      // m/s; a softer push only changes its speed
+  const KNOCK_THRESHOLD = 0.4;      // m/s; a softer push only changes its speed ...
+  const NUDGE = 2.5;                // ... and so does one up to this hard from straight behind or in front
   const KNOCK_SCRUB = 6;            // m/s^2 the tyres scrub off a sideways slide
   const SPIN_FADE = 0.5;            // seconds for a spin to fade to a third
   const MAX_SPIN = 3;               // radians per second
@@ -343,9 +345,10 @@
 
     // A change of velocity from a bump. A real push sends it sliding and spinning.
     knock(v, dv, point) {
-      const size = Math.hypot(dv.x, dv.z);
-      if (v.state !== 'knocked' && size < KNOCK_THRESHOLD) {
-        v.speed = Math.max(0, v.speed + dv.x * Math.sin(v.heading) + dv.z * Math.cos(v.heading));
+      const along = dv.x * Math.sin(v.heading) + dv.z * Math.cos(v.heading);
+      const across = Math.abs(dv.x * Math.cos(v.heading) - dv.z * Math.sin(v.heading));
+      if (v.state !== 'knocked' && across < KNOCK_THRESHOLD && Math.abs(along) < NUDGE) {
+        v.speed = Math.max(0, v.speed + along);
         return;
       }
       const vel = velocityOf(v);
@@ -457,6 +460,7 @@
           const b = bump(player, v);
           if (!b || b.closing === 0) continue;
           pushPlayer(player, b.dvA);
+          player.holdUp(b.closing);
           this.knock(v, b.dvB, b.point);
           hits.push({ vehicle: v, closing: b.closing });
           this.stats.bumps++;
@@ -481,7 +485,10 @@
       const fwd = player ? this.playerDirection(player) : 1, pz = player ? player.z : 0;
       const half = this.track.roadHalfWidth;
       this.vehicles = this.vehicles.filter(v => {
-        v.troubleFor = v.state === 'drive' && !v.rejoining ? 0 : v.troubleFor + dt;
+        // Waiting for the player to get out of its lane is not being stuck.
+        const waiting = v.state === 'drive' && v.speed < 0.5 && v.leader && v.leader.body === player;
+        if (v.state === 'drive' && !v.rejoining) v.troubleFor = 0;
+        else if (!waiting) v.troubleFor += dt;
         const along = (v.z - pz) * fwd;
         const gone = along > AHEAD + REMOVE_MARGIN || along < -(BEHIND + REMOVE_MARGIN) ||
           Math.abs(this.track.distanceFromRoad(v.x, v.z)) > half + FALLEN_OFF;
