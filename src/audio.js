@@ -240,7 +240,7 @@
 
       this.engine = null;
       this.rolling = new NoiseVoice(ctx, this.softNoise, this.effectsBus, 'lowpass', 200, 0);
-      this.rushingAir = new NoiseVoice(ctx, this.noise, this.effectsBus, 'highpass', 900, 0.5);
+      this.rushingAir = new NoiseVoice(ctx, this.softNoise, this.effectsBus, 'lowpass', 400, 0);
       this.squeal = new NoiseVoice(ctx, this.noise, this.effectsBus, 'bandpass', 1100, 4);
       this.scrape = new NoiseVoice(ctx, this.noise, this.effectsBus, 'bandpass', 2600, 2.5);
 
@@ -307,7 +307,7 @@
       const speed = Math.abs(car.speed);
       const rolling = ED.rollingMix(surface, speed);
       this.rolling.set(now, rolling.level, rolling.hz);
-      this.rushingAir.set(now, ED.windLevel(speed), 700 + speed * 15);
+      this.rushingAir.set(now, ED.windLevel(speed), ED.windHz(speed));
       const skid = ED.skidLevel(car, { handbrake, brake });
       this.squeal.set(now, skid * 0.35, surface === 'road' ? 1100 + speed * 6 : 500, surface === 'road' ? 4 : 1);
       this.scrapeFor = car.touchingFence ? SCRAPE_HOLD : Math.max(0, this.scrapeFor - dt);

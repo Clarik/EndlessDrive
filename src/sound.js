@@ -124,8 +124,10 @@
     return { level: s.level * clamp(speed / s.full, 0, 1), hz: s.hz + s.hzPerMs * speed };
   }
 
-  // Rushing air, growing with the square of the speed; full at 180 km/h.
-  const windLevel = speed => 0.35 * clamp((Math.abs(speed) / 50) ** 2, 0, 1);
+  // Rushing air, growing with the square of the speed; full at 180 km/h. Like the tyres it is
+  // made from soft noise and muffled above `windHz`, so it is a low whoosh and not a hiss.
+  const windLevel = speed => 0.3 * clamp((Math.abs(speed) / 50) ** 2, 0, 1);
+  const windHz = speed => 400 + 6 * Math.min(Math.abs(speed), 60);
 
   // How loud a hit is (0 to 1) from how fast (m/s) things came together. Soft touches are silent.
   const impactLevel = speed => (speed < 0.6 ? 0 : clamp(0.15 + speed / 14, 0, 1));
@@ -237,7 +239,7 @@
   }
 
   Object.assign(ED, {
-    ENGINE_SOUNDS, engineSoundOf, firingHz, engineMix, skidLevel, softNoise, SURFACE_SOUNDS, rollingMix, windLevel,
+    ENGINE_SOUNDS, engineSoundOf, firingHz, engineMix, skidLevel, softNoise, SURFACE_SOUNDS, rollingMix, windLevel, windHz,
     impactLevel, obstacleSound, AMBIENCES, ambienceOf, placeSound, dopplerFactor, distanceGain, nearest, trafficRpm,
     SoundSettings, SOUND_STORAGE_KEY: STORAGE_KEY, DEFAULT_VOLUME,
   });

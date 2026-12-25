@@ -104,6 +104,7 @@ test('wind grows with speed and hits with how hard they are', () => {
   assert.strictEqual(ED.windLevel(0), 0);
   assert.ok(ED.windLevel(40) > 4 * ED.windLevel(10));
   assert.ok(ED.windLevel(100) <= 0.35);
+  for (const speed of [0, 28, 60, 100]) assert.ok(ED.windHz(speed) >= 400 && ED.windHz(speed) < 1000, 'a low whoosh, not a hiss');
   assert.strictEqual(ED.impactLevel(0.3), 0, 'a soft touch is silent');
   assert.ok(ED.impactLevel(10) > ED.impactLevel(3));
   assert.strictEqual(ED.impactLevel(100), 1);
