@@ -119,6 +119,23 @@ test('hits are louder the harder they are, soft touches are silent, and a pile-u
   assert.ok(thumps() > n + 3);
 });
 
+test('the tyre rumble is muffled soft noise all around you, and a passing vehicle is one spot', () => {
+  const { sound, car, track } = setup();
+  sound.start();
+  car.speed = 28;
+  run(sound, 0.2, { car, track, surface: 'road' });
+  assert.strictEqual(sound.rolling.source.buffer, sound.softNoise);
+  assert.strictEqual(sound.rolling.filter.type, 'lowpass');
+  assert.ok(sound.rolling.filter.frequency.value < 500);
+  const [left, right] = [0, 1].map(ear => sound.softNoise.getChannelData(ear));
+  assert.ok(left.some((v, i) => v !== right[i]), 'different in each ear');
+  for (const voice of sound.trafficVoices) {
+    assert.strictEqual(voice.tyres.filter.type, 'lowpass');
+    assert.strictEqual(voice.gain.channelCount, 1);
+    assert.strictEqual(voice.gain.channelCountMode, 'explicit');
+  }
+});
+
 test('the tyres squeal in a handbrake slide and scrape along a fence', () => {
   const { sound, car, track } = setup();
   sound.start();

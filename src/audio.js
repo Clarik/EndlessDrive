@@ -13,7 +13,7 @@
 (function (ED) {
   'use strict';
 
-  const NOISE_SECONDS = 2;
+  const NOISE_SECONDS = 8;         // long enough that nobody hears it come round again
   const SMOOTH = 0.03;            // seconds for a sound to follow a change
   const TRAFFIC_VOICES = 4;       // the nearest vehicles in the traffic that are heard
   const TRAFFIC_RANGE = 150;      // metres
@@ -28,6 +28,14 @@
     const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * NOISE_SECONDS), ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+  }
+
+  // Soft noise, different in each ear, so it is around you and not in the middle of your head.
+  function makeSoftNoise(ctx) {
+    const length = Math.floor(ctx.sampleRate * NOISE_SECONDS);
+    const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (const ear of [0, 1]) buffer.getChannelData(ear).set(ED.softNoise(length, ctx.sampleRate));
     return buffer;
   }
 
@@ -62,7 +70,7 @@
     return nodes[nodes.length - 1];
   }
 
-  // A loop of noise through a band filter: tyre rumble, wind, squeal, scrape.
+  // A loop of noise through a filter: tyre rumble, wind, squeal, scrape.
   class NoiseVoice {
     constructor(ctx, noise, out, type, frequency, q) {
       this.source = startNoise(ctx, noise);
@@ -170,18 +178,22 @@
 
   // One vehicle in the traffic: its engine, moved left or right and up or down in pitch as it passes.
   class TrafficVoice {
-    constructor(ctx, noise, out) {
+    constructor(ctx, softNoise, out) {
       this.vehicle = null;
       this.pan = ctx.createStereoPanner();
       this.pan.connect(out);
       this.gain = gain(ctx);
+      // It comes from one spot, so both ears of the tyre noise become one before it is placed
+      // (the browser would also play a two-ear sound louder on one side).
+      this.gain.channelCount = 1;
+      this.gain.channelCountMode = 'explicit';
       this.gain.connect(this.pan);
       this.tone = filter(ctx, 'lowpass', 700, 1);
       this.tone.connect(this.gain);
       this.osc = ctx.createOscillator();
       this.osc.type = 'sawtooth';
       this.osc.connect(this.tone);
-      this.tyres = new NoiseVoice(ctx, noise, this.gain, 'bandpass', 400, 0.7);
+      this.tyres = new NoiseVoice(ctx, softNoise, this.gain, 'lowpass', 400, 0);
       this.osc.start();
     }
   }
@@ -214,6 +226,7 @@
     build() {
       const ctx = this.ctx = new this.AudioContextClass();
       this.noise = makeNoise(ctx);
+      this.softNoise = makeSoftNoise(ctx);
       // Volume, then a limiter so a big crash over a loud engine doesn't crackle.
       this.master = gain(ctx, this.settings.output);
       const limiter = ctx.createDynamicsCompressor();
@@ -226,7 +239,7 @@
       for (const bus of [this.engineBus, this.effectsBus, this.aroundBus]) bus.connect(this.master);
 
       this.engine = null;
-      this.rolling = new NoiseVoice(ctx, this.noise, this.effectsBus, 'bandpass', 350, 0.7);
+      this.rolling = new NoiseVoice(ctx, this.softNoise, this.effectsBus, 'lowpass', 200, 0);
       this.rushingAir = new NoiseVoice(ctx, this.noise, this.effectsBus, 'highpass', 900, 0.5);
       this.squeal = new NoiseVoice(ctx, this.noise, this.effectsBus, 'bandpass', 1100, 4);
       this.scrape = new NoiseVoice(ctx, this.noise, this.effectsBus, 'bandpass', 2600, 2.5);
@@ -254,7 +267,7 @@
       this.nextGull = 0;
 
       this.trafficVoices = [];
-      for (let i = 0; i < TRAFFIC_VOICES; i++) this.trafficVoices.push(new TrafficVoice(ctx, this.noise, this.aroundBus));
+      for (let i = 0; i < TRAFFIC_VOICES; i++) this.trafficVoices.push(new TrafficVoice(ctx, this.softNoise, this.aroundBus));
     }
 
     // Applies the volume setting; call after changing it.
@@ -293,7 +306,7 @@
 
       const speed = Math.abs(car.speed);
       const rolling = ED.rollingMix(surface, speed);
-      this.rolling.set(now, rolling.level, rolling.hz, rolling.q);
+      this.rolling.set(now, rolling.level, rolling.hz);
       this.rushingAir.set(now, ED.windLevel(speed), 700 + speed * 15);
       const skid = ED.skidLevel(car, { handbrake, brake });
       this.squeal.set(now, skid * 0.35, surface === 'road' ? 1100 + speed * 6 : 500, surface === 'road' ? 4 : 1);
@@ -372,7 +385,8 @@
         glide(voice.tone.frequency, big ? 450 : v.spec.id === 'bike' ? 1600 : 800, now, 0.1);
         glide(voice.gain.gain, (big ? 0.45 : 0.3) * ED.distanceGain(where.distance), now, 0.08);
         glide(voice.pan.pan, where.pan, now, 0.05);
-        voice.tyres.set(now, 0.5 * ED.rollingMix('road', v.speed).level, 350 * pitch);
+        const tyres = ED.rollingMix('road', v.speed);
+        voice.tyres.set(now, tyres.level, 2 * tyres.hz * pitch);      // brighter than your own: heard from outside
       }
     }
 

@@ -65,6 +65,41 @@ test('the tyres rumble louder with speed, and differently on each surface', () =
   assert.ok(ED.rollingMix('dirt', 10).level > ED.rollingMix('road', 10).level, 'gravel is louder');
 });
 
+test('soft noise is deep instead of hissing, and always equally loud', () => {
+  const RATE = 44100, random = ED.mulberry32(1);
+  // How strong the quick wobbles (the hiss) are against the whole: 2 for plain random noise.
+  const hiss = x => {
+    let quick = 0, all = 0;
+    for (let i = 1; i < x.length; i++) { quick += (x[i] - x[i - 1]) ** 2; all += x[i] ** 2; }
+    return quick / all;
+  };
+  assert.ok(hiss(Float32Array.from({ length: RATE }, () => random() * 2 - 1)) > 1.9);
+  for (let n = 0; n < 5; n++) {
+    const x = ED.softNoise(RATE, RATE, random);
+    assert.strictEqual(x.length, RATE);
+    assert.ok(hiss(x) < 0.8, `hiss ${hiss(x)}`);
+    assert.ok(Math.abs(Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / RATE) - 0.25) < 1e-3);
+  }
+});
+
+test('soft noise joins up with its own start without a click', () => {
+  // Made from a slow wave instead of random numbers, so that any jump stands out.
+  for (const length of [44100, 40000, 30011]) {
+    let n = 0;
+    const x = ED.softNoise(length, 44100, () => 0.5 + 0.5 * Math.sin(n++ * 0.01));
+    let step = 0;
+    for (let i = 1; i < length; i++) step = Math.max(step, Math.abs(x[i] - x[i - 1]));
+    assert.ok(Math.abs(x[0] - x[length - 1]) <= step, `jump ${x[0] - x[length - 1]}, ordinary step ${step}`);
+  }
+});
+
+test('the tyres rumble low on the road at any speed, and never hiss', () => {
+  for (const speed of [5, 15, 30, 45, 60]) {
+    assert.ok(ED.rollingMix('road', speed).hz < 500, `road at ${speed} m/s`);
+    for (const surface of ['dirt', 'grass']) assert.ok(ED.rollingMix(surface, speed).hz < 1300, `${surface} at ${speed} m/s`);
+  }
+});
+
 test('wind grows with speed and hits with how hard they are', () => {
   assert.strictEqual(ED.windLevel(0), 0);
   assert.ok(ED.windLevel(40) > 4 * ED.windLevel(10));

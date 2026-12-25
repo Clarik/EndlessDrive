@@ -78,17 +78,50 @@
     return clamp(Math.max(slide, wide, braking, handbrakeLock) * fade, 0, 1);
   }
 
-  // The rumble of the tyres on each surface: loudness at `speed` m/s and the pitch (Hz)
-  // of the band of noise it makes. Gravel crunches higher, grass swishes.
+  // Soft noise for anything that goes on for minutes (tyres, air): `length` samples, played
+  // round and round. Plain random noise is as strong at 10,000 Hz as at 100 Hz and hisses like
+  // an untuned radio. This is pink noise, which gets weaker the higher it goes, as a real road
+  // or real wind does. The deepest part (below about 40 Hz) is taken out, because it can't be
+  // heard and only shakes the speaker.
+  function softNoise(length, sampleRate, random = Math.random) {
+    const blend = Math.min(Math.floor(sampleRate / 4), Math.floor(length / 2));
+    const all = new Float32Array(length + blend);
+    const deep = 1 - Math.exp(-2 * Math.PI * 40 / sampleRate);
+    let a = 0, b = 0, c = 0, low = 0;
+    for (let i = -sampleRate / 4; i < all.length; i++) {      // the first quarter second only settles it
+      const white = random() * 2 - 1;
+      a = 0.99765 * a + 0.0990460 * white;                    // Paul Kellet's pink noise filter
+      b = 0.96300 * b + 0.2965164 * white;
+      c = 0.57000 * c + 1.0526913 * white;
+      const pink = a + b + c + 0.1848 * white;
+      low += deep * (pink - low);
+      if (i >= 0) all[Math.floor(i)] = pink - low;
+    }
+    // What would have come after the end is blended into the start, so the loop has no click.
+    const out = all.slice(0, length);
+    for (let i = 0; i < blend; i++) {
+      const t = i / blend;
+      out[i] = all[i] * Math.sqrt(t) + all[length + i] * Math.sqrt(1 - t);
+    }
+    let sum = 0;
+    for (const v of out) sum += v * v;
+    const scale = sum > 0 ? 0.25 / Math.sqrt(sum / length) : 0;
+    for (let i = 0; i < length; i++) out[i] *= scale;
+    return out;
+  }
+
+  // The rumble of the tyres on each surface, made from soft noise: loudness at `speed` m/s,
+  // and the pitch (Hz) above which it is muffled. It stays deep, and quieter than the engine,
+  // because it never stops while you drive. Gravel crunches higher, grass swishes.
   const SURFACE_SOUNDS = {
-    road: { full: 40, level: 0.3, hz: 350, hzPerMs: 12, q: 0.7 },
-    dirt: { full: 18, level: 0.45, hz: 1300, hzPerMs: 20, q: 0.9 },
-    grass: { full: 14, level: 0.35, hz: 800, hzPerMs: 10, q: 0.6 },
+    road: { full: 45, level: 0.4, hz: 200, hzPerMs: 3 },
+    dirt: { full: 18, level: 0.3, hz: 550, hzPerMs: 10 },
+    grass: { full: 14, level: 0.3, hz: 350, hzPerMs: 6 },
   };
   function rollingMix(surface, speed) {
     const s = SURFACE_SOUNDS[surface] || SURFACE_SOUNDS.grass;
     speed = Math.abs(speed);
-    return { level: s.level * clamp(speed / s.full, 0, 1), hz: s.hz + s.hzPerMs * speed, q: s.q };
+    return { level: s.level * clamp(speed / s.full, 0, 1), hz: s.hz + s.hzPerMs * speed };
   }
 
   // Rushing air, growing with the square of the speed; full at 180 km/h.
@@ -204,7 +237,7 @@
   }
 
   Object.assign(ED, {
-    ENGINE_SOUNDS, engineSoundOf, firingHz, engineMix, skidLevel, SURFACE_SOUNDS, rollingMix, windLevel,
+    ENGINE_SOUNDS, engineSoundOf, firingHz, engineMix, skidLevel, softNoise, SURFACE_SOUNDS, rollingMix, windLevel,
     impactLevel, obstacleSound, AMBIENCES, ambienceOf, placeSound, dopplerFactor, distanceGain, nearest, trafficRpm,
     SoundSettings, SOUND_STORAGE_KEY: STORAGE_KEY, DEFAULT_VOLUME,
   });

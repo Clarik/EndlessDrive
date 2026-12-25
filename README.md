@@ -153,8 +153,8 @@ hidden. The volume (70% to start) and mute are kept in the browser for next time
 - **Engine:** its note follows the revs and gets louder and brighter on the gas. Each
   vehicle has its own: a buzzy, high motorbike, a smooth car, a deep SUV, and a low,
   knocking diesel with a turbo whistle in the bus and the truck. A stalled engine dies away.
-- **Tyres and wind:** a rumble that changes on road, gravel and grass, rushing air at
-  speed, a squeal in handbrake slides and when running wide, a scrape along a fence
+- **Tyres and wind:** a soft, deep rumble, quieter than the engine, that gets crunchier
+  on gravel and grass, rushing air at speed, a squeal in handbrake slides and when running wide, a scrape along a fence
   or guardrail, and a clunk on each gear change.
 - **Hits:** trees thud and crack, rocks and houses crunch, fences and guardrails clang, other vehicles crunch,
   all louder the harder the hit.
