@@ -17,6 +17,7 @@ function emptyRunway(seed = 1) {
   const traffic = new ED.Traffic(seed);
   traffic.setTrack(track);
   Object.assign(traffic, { filled: true, spawnWait: Infinity });
+  traffic.boulders.around = () => {};           // no boulders either
   return traffic;
 }
 const gapBetween = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) - ED.vehicleHalfLength(a.spec) - ED.vehicleHalfLength(b.spec);
@@ -26,7 +27,8 @@ for (const [seed, kmh] of [[1, 60], [2, 0], [3, 90]]) {
     const traffic = new ED.Traffic(seed), car = playerAt(-60);          // watching from beside the runway
     traffic.setTrack(track);
     let count = 0, frames = 0, moves = 0;
-    const lines = new Map(), types = new Set(), overtaken = new Set();
+    const lines = new Map(), types = new Set(), ahead = new Map();
+    let overtakes = 0;
     for (let t = 0; t < 200; t += DT) {
       car.z += kmh / 3.6 * DT;
       traffic.update(DT, car, null);
@@ -40,19 +42,23 @@ for (const [seed, kmh] of [[1, 60], [2, 0], [3, 90]]) {
         assert.ok(right > v.spec.halfWidth && right + v.spec.halfWidth < track.roadHalfWidth, `${v.spec.id} at ${v.x.toFixed(1)} going ${v.dir}`);
         assert.ok(Math.cos(v.heading) * v.dir > 0.8, 'it faces the way it goes');
       }
-      if (frames % 60 === 0) for (const a of traffic.vehicles) for (const b of traffic.vehicles) if (a.dir === b.dir && (a.z - b.z) * a.dir > 0 && a.speed < b.speed) overtaken.add(a.id + ',' + b.id);
+      if (frames % 10) continue;
+      for (const a of traffic.vehicles) {
+        for (const b of traffic.vehicles) {
+          if (a === b || a.dir !== b.dir) continue;
+          const pair = a.id + ',' + b.id, now = (a.z - b.z) * a.dir > 0;
+          if (ahead.get(pair) === false && now) overtakes++;
+          ahead.set(pair, now);
+        }
+      }
     }
-    for (const pair of [...overtaken]) {
-      const [a, b] = pair.split(',').map(id => traffic.vehicles.find(v => v.id === Number(id)));
-      if (!a || !b || (a.z - b.z) * a.dir > 0) overtaken.delete(pair);
-    }
-    const info = JSON.stringify({ average: count / frames, moves, ...traffic.stats });
+    const info = JSON.stringify({ average: count / frames, moves, overtakes, ...traffic.stats });
     assert.strictEqual(traffic.stats.bumps, 0, 'they bumped: ' + info);
     assert.strictEqual(traffic.stats.givenUp, 0, info);
     assert.ok(count / frames > 11 && count / frames <= 18, 'how many at a time: ' + info);
     assert.ok(moves > 150, 'they hardly change line: ' + info);
     assert.strictEqual(types.size, 5);
-    assert.ok(overtaken.size > 0, 'nobody overtook anybody');
+    assert.ok(overtakes > 25, 'they hardly overtake: ' + info);
   });
 }
 

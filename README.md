@@ -118,8 +118,12 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
   its own half. There are no lanes: every driver picks its own line, drifts to another when
   it feels like it, and overtakes. They look ahead and in their mirrors: they go round
   whatever is slow or standing in their way (you too), slowing down a little to pass it,
-  dodge if you come towards them, and stop if there is no way round. Self-driving finds
+  dodge if you come towards them, and stop if there is no way round. One that ends up
+  standing right behind something backs up a little and goes round it. Self-driving finds
   its way through them like that too.
+- Loose boulders lie on the Runway, about one every hundred metres. Hit one and it stops
+  you like a tree does and holds you for a moment, but the boulder rolls away: a small
+  one far, a big one only a few metres. The other drivers steer round them.
 - Traffic (Mountain road and Normal road): one lane each way with a dashed centre
   line. Cars, big SUVs, buses, trucks and motorbikes drive in both lanes, keep to their
   own lane, slow down for bends, and never overtake. They drive like real drivers: they
@@ -201,6 +205,7 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
 | `src/driver.js` | How a driver in the traffic decides to speed up, follow, slow down and stop |
 | `src/swarm.js` | How a driver on the Runway picks its line: who is in the way, mirrors, going round |
+| `src/boulders.js` | The loose boulders on the Runway: where they lie, how they roll, and their model |
 | `src/traffic.js` | The traffic: lanes, following, bumps with weight, getting back into the lane |
 | `src/sky.js` | The sky with its sun and clouds, the fog, and the light and shadows of each course |
 | `src/world.js` | Builds and removes the hilly ground, fields, road, forest, rocks, houses, street lights, guardrails and far mountain peaks around the car |

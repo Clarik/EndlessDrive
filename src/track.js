@@ -121,6 +121,7 @@
       airport: { aprons: [[-104, -40], [40, 82]], taxiwayGap: 400, taxiwayHalfWidth: 10 },
       // No lanes: the traffic swarms over the whole runway (see swarm.js).
       traffic: { speed: 80, perLane: 9, most: 18, spread: 0.6, gap: 20, open: true },
+      boulders: { gap: 90 },                                    // about one loose boulder in this many metres; see boulders.js
     },
   };
   const COURSE_ORDER = ['straight', 'semi', 'forest', 'ocean', 'mountain', 'country', 'runway'];

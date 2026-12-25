@@ -12,7 +12,8 @@
 //
 // The Runway has no lanes (course.traffic.open). There are more vehicles there, and each one
 // picks its own line on its half of the runway, overtakes, and steers round whatever is in its
-// way; see swarm.js.
+// way; see swarm.js. Loose boulders lie there too (boulders.js), which can be hit and pushed like
+// a vehicle.
 //
 // Bumps: when the player hits a vehicle, or two vehicles touch, both are pushed apart with
 // their weights (an impulse, like snooker balls with a little bounce), so a truck barely
@@ -31,7 +32,10 @@
   const PLAYER_CLEAR = 60;          // ... and never closer to the player than this
   const SPAWN_GAP = 35;             // metres kept clear around a new vehicle in its lane
   const SPAWN_EVERY = 0.4;          // seconds between tries to add a vehicle
+  const JOIN_BRAKING = -1.5;        // m/s^2; on the Runway none turns up where it has to brake harder than this
+  const OPEN_TRIES = 6;             // places it tries there each time
   const MAX_VEHICLES = 12;          // unless the course says otherwise (traffic.most)
+  const BOULDER_CLEAR = 15;         // metres cleared of boulders there
   const LANDING_CLEAR = 50;         // metres cleared where the player is put down: room for a fast car to stop
   const LANE_EDGE_ROOM = 0.4;       // metres a wide vehicle keeps from the edge of the road
 
@@ -58,6 +62,9 @@
   const BRAKE_LIGHT_AT = 0.7;       // m/s^2; slowing down harder than this takes the brake
   const BRAKE_LIGHT_TIME = 0.4;     // seconds the brake lights stay on at least, so they don't flicker
   const THINK_EVERY = [0.2, 0.45];  // seconds between a driver's choices of line, on the Runway ...
+  const BACK_UP_AFTER = 1.5;        // seconds it stands behind something standing before it backs up to go round ...
+  const BACK_UP_SPEED = 2;          // ... at this many m/s ...
+  const BACK_UP_ROOM = 6;           // ... for this many metres and its own length
   const NEW_WISH = [6, 18];         // ... and until it feels like another line
   const LOOK_FOR_LEADER = 110;      // metres ahead it watches its lane
   const STANDING = 2;               // m/s; anything slower than this counts as standing
@@ -169,6 +176,7 @@
     constructor(seed) {
       this.random = ED.mulberry32(seed + 31);
       this.vehicles = [];
+      this.boulders = new ED.Boulders(seed);
       this.track = null;
       this.spawnWait = 0;
       this.nextId = 1;
@@ -185,6 +193,7 @@
     setTrack(track) {
       this.clear();
       this.track = track;
+      this.boulders.setTrack(track);
       this.filled = false;
     }
 
@@ -193,8 +202,12 @@
       this.vehicles = [];
     }
 
-    // Removes vehicles near a spot (where the player is put down), so it lands clear of them.
+    // Everything a driver has to look out for, except the player.
+    get obstacles() { return [...this.vehicles, ...this.boulders.list]; }
+
+    // Removes vehicles and boulders near a spot (where the player is put down), so it lands clear of them.
     clearNear(x, z, radius = LANDING_CLEAR) {
+      this.boulders.clearNear(x, z, BOULDER_CLEAR);
       this.vehicles = this.vehicles.filter(v => {
         if (Math.hypot(v.x - x, v.z - z) > radius) return true;
         this.removeVehicle(v);
@@ -220,7 +233,7 @@
         x: at.x, z: at.z, heading: laneHeading(track, at.z, dir), speed: 0,
         line: laneD, wish: laneD, thinkIn: 0, wishFor: this.between(NEW_WISH),
         state: 'drive', vx: 0, vz: 0, spin: 0, wait: 0, rejoining: false, troubleFor: 0, knockedFor: 0,
-        turnRate: 0, wheelSteer: 0, wheelSpin: 0, slip: 0, pedal: 0, braking: false, brakeFor: 0, y: 0, pitch: 0, roll: 0, grade: 0,
+        turnRate: 0, wheelSteer: 0, wheelSpin: 0, slip: 0, pedal: 0, stuckFor: 0, gear: 'D', braking: false, brakeFor: 0, y: 0, pitch: 0, roll: 0, grade: 0,
       };
       if (!this.open) delete v.line;            // in a lane it has no line of its own
       v.speed = Math.min(v.cruise, this.bendSpeed(v));
@@ -269,6 +282,7 @@
     drive(dt, v, others) {
       const track = this.track, spec = v.spec;
       if (this.open) this.takeLine(dt, v, others);
+      if (v.state === 'back') return;
       const look = LOOK_AHEAD_BASE + LOOK_AHEAD_PER_MS * v.speed;
       const s = track.roadSlope(v.z);
       const aim = roadPoint(track, v.z + v.dir * look / Math.sqrt(1 + s * s), v.laneD);
@@ -313,6 +327,15 @@
       if (ED.blockedBeside(v, d, step, seen)) v.line = v.laneD;       // somebody is there after all: stay
       else v.laneD += step;
       v.leader = ED.inTheWay(v, d, v.line, seen);
+
+      // Standing right behind something that stands too: back up and go round, if there is a way.
+      const length = 2 * halfLength(v.spec), stuck = v.speed < 0.3 && v.leader && Math.abs(v.leader.speed) < STANDING && v.leader.gap < length + BACK_UP_ROOM;
+      v.stuckFor = stuck ? v.stuckFor + dt : 0;
+      if (v.stuckFor < BACK_UP_AFTER) return;
+      v.stuckFor = 0;
+      const round = ED.wayRound(v, d, range, seen);
+      if (round === null || !ED.clearBehind(v, d, seen, 3)) return;
+      Object.assign(v, { state: 'back', wait: (length + BACK_UP_ROOM) / BACK_UP_SPEED, line: round, laneD: d, pedal: 0, gear: 'R' });
     }
 
     // Works the pedals: `wanted` is the speed change (m/s^2) the driver is after. The foot goes
@@ -345,8 +368,9 @@
     }
 
     // After a bump: slide and spin to a stop, wait, turn round if it has to, then rejoin.
-    recover(dt, v) {
+    recover(dt, v, others) {
       const track = this.track;
+      if (v.state === 'back') { this.backUp(dt, v, others); return; }
       v.braking = true;
       if (v.state === 'knocked') {
         v.knockedFor += dt;
@@ -382,8 +406,25 @@
       }
     }
 
+    // Reverses straight back, until it has the room it needs or something is close behind.
+    backUp(dt, v, others) {
+      const track = this.track, seen = ED.lookAround(track, v, v.dir, others);
+      v.wait -= dt;
+      v.braking = false;
+      v.turnRate = 0;
+      v.wheelSteer = 0;
+      if (v.wait <= 0 || !ED.clearBehind(v, track.distanceFromRoad(v.x, v.z), seen, 1.5)) {
+        Object.assign(v, { state: 'drive', speed: 0, gear: 'D' });
+        return;
+      }
+      v.speed = -BACK_UP_SPEED;
+      v.x += Math.sin(v.heading) * v.speed * dt;
+      v.z += Math.cos(v.heading) * v.speed * dt;
+    }
+
     // A change of velocity from a bump. A real push sends it sliding and spinning.
     knock(v, dv, point) {
+      if (v.boulder) { v.vx += dv.x; v.vz += dv.z; return; }
       const along = dv.x * Math.sin(v.heading) + dv.z * Math.cos(v.heading);
       const across = Math.abs(dv.x * Math.cos(v.heading) - dv.z * Math.sin(v.heading));
       if (v.state !== 'knocked' && across < KNOCK_THRESHOLD && Math.abs(along) < NUDGE) {
@@ -395,7 +436,7 @@
       const rx = point.x - v.x, rz = point.z - v.z, len = halfLength(v.spec);
       const spin = (rz * dv.x - rx * dv.z) / (len * len / 3 + 0.5);
       Object.assign(v, {
-        state: 'knocked', vx: vel.x + dv.x, vz: vel.z + dv.z, knockedFor: 0, rejoining: false,
+        state: 'knocked', gear: 'D', vx: vel.x + dv.x, vz: vel.z + dv.z, knockedFor: 0, rejoining: false,
         spin: clamp(v.spin + spin, -MAX_SPIN, MAX_SPIN),
       });
     }
@@ -449,7 +490,8 @@
       const { perLane = 3, most = MAX_VEHICLES, spread = SPEED_SPREAD, gap = SPAWN_GAP } = track.course.traffic;
       const fwd = this.playerDirection(player);
       const fill = !this.filled;
-      for (let tries = 0; tries < (fill ? 60 : 1) && this.vehicles.length < most; tries++) {
+      const atOnce = fill ? most : 1, tries = fill ? 60 : this.open ? OPEN_TRIES : 1, before = this.vehicles.length;
+      for (let n = 0; n < tries && this.vehicles.length < Math.min(most, before + atOnce); n++) {
         const counts = { 1: 0, '-1': 0 };
         for (const v of this.vehicles) counts[v.dir]++;
         const dir = counts[1] === counts[-1] ? (r() < 0.5 ? 1 : -1) : counts[1] < counts[-1] ? 1 : -1;
@@ -465,10 +507,19 @@
         const at = roadPoint(track, z, line);
         if (Math.hypot(at.x - player.x, at.z - player.z) < PLAYER_CLEAR - 5) continue;
         if (this.vehicles.some(v => Math.hypot(v.x - at.x, v.z - at.z) < gap)) continue;
-        const kmh = track.course.traffic.speed * type.speed * (1 - spread / 2 + r() * spread);
-        this.addVehicle(type.id, dir, z, Math.min(kmh, type.maxKmh), line);
+        const kmh = Math.min(track.course.traffic.speed * type.speed * (1 - spread / 2 + r() * spread), type.maxKmh);
+        if (this.open && !this.roomToJoin(type, at, dir, line, kmh / 3.6, player)) continue;
+        this.addVehicle(type.id, dir, z, kmh, line);
       }
       this.filled = true;
+    }
+
+    // True when a vehicle can turn up there at full speed on the open runway: it needn't brake
+    // for anything ahead, and nobody behind has to brake for it.
+    roomToJoin(type, at, dir, line, speed, player) {
+      const me = { spec: ED.VEHICLES[type.id], x: at.x, z: at.z, speed, cruise: speed, accel: type.accel };
+      const seen = ED.lookAround(this.track, me, dir, [...this.obstacles, player]);
+      return ED.driverAccel(speed, speed, type.accel, ED.inTheWay(me, line, line, seen)) > JOIN_BRAKING && ED.clearBeside(me, line, line, seen);
     }
 
     pickType() {
@@ -482,21 +533,25 @@
 
     // Called every frame after the player's car has moved. `player` is the player's car (or
     // null), `obstaclesNear(x, z)` gives the trees, rocks and houses near a point.
-    // Returns the bumps the player had this frame: [{ vehicle, closing }].
+    // Returns the bumps the player had this frame: [{ vehicle, closing }]; `vehicle` can also be
+    // a boulder.
     update(dt, player, obstaclesNear) {
       const hits = [];
       if (!this.active) return hits;
-      const bodies = player ? [...this.vehicles, player] : this.vehicles;
+      if (player) this.boulders.around(player.x, player.z);
+      const things = this.obstacles, bodies = player ? [...things, player] : things;
 
       for (const v of this.vehicles) {
         if (v.state === 'drive') this.drive(dt, v, bodies);
-        else this.recover(dt, v);
+        else this.recover(dt, v, bodies);
         v.wheelSpin += (v.speed / v.spec.wheelRadius) * dt;
       }
 
-      // Bumps: the player with each vehicle, then the vehicles with each other.
+      this.boulders.roll(dt);
+
+      // Bumps: the player with each vehicle and boulder, then those with each other.
       if (player) {
-        for (const v of this.vehicles) {
+        for (const v of things) {
           const b = bump(player, v);
           if (!b || b.closing === 0) continue;
           pushPlayer(player, b.dvA);
@@ -507,9 +562,9 @@
         }
         if (hits.length) player.settle();
       }
-      for (let i = 0; i < this.vehicles.length; i++) {
-        for (let j = i + 1; j < this.vehicles.length; j++) {
-          const a = this.vehicles[i], c = this.vehicles[j];
+      for (let i = 0; i < things.length; i++) {
+        for (let j = i + 1; j < things.length; j++) {
+          const a = things[i], c = things[j];
           const b = bump(a, c);
           if (!b || b.closing === 0) continue;
           this.knock(a, b.dvA, b.point);
@@ -519,7 +574,7 @@
       }
 
       // Trees, rocks, houses and the guardrail have the last word, after the bumps.
-      for (const v of this.vehicles) this.keepOutOfThings(v, obstaclesNear);
+      for (const v of things) this.keepOutOfThings(v, obstaclesNear);
 
       // Remove what is far away, fallen off or stuck; then fill up.
       const fwd = player ? this.playerDirection(player) : 1, pz = player ? player.z : 0;

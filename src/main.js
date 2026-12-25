@@ -56,7 +56,7 @@
   const ocean = new ED.Ocean(scene, SEED);      // the sea and its fish, on the ocean road only
   ocean.setTrack(track);
   const mirrors = new ED.Mirrors(renderer);
-  // Two-way traffic, on the mountain road and the normal road only. Each vehicle gets its
+  // The traffic, on the mountain road, the normal road and the runway. Each vehicle gets its
   // own model, in its own paint, while it is on the road.
   const traffic = new ED.Traffic(SEED);
   traffic.view = {
@@ -67,6 +67,13 @@
     remove(vehicle) {
       scene.remove(vehicle.model);
       ED.disposeVehicleModel(vehicle.model);
+    },
+  };
+  traffic.boulders.view = {
+    add(boulder) { scene.add(boulder.model = ED.createBoulderModel(boulder)); },
+    remove(boulder) {
+      scene.remove(boulder.model);
+      ED.disposeVehicleModel(boulder.model);
     },
   };
   traffic.setTrack(track);
@@ -277,7 +284,7 @@
     world.update(car.x, car.z);
     // Traffic moves and bumps before the trees and fence, so they get the last word.
     for (const hit of traffic.update(dt, car, (x, z) => world.treesNear(x, z))) {
-      sound.hit('vehicle', hit.closing);
+      sound.hit(hit.vehicle.boulder ? 'stone' : 'vehicle', hit.closing);
       if (hit.closing < BUMP_MESSAGE_SPEED) continue;
       sinceBump = 0;
       bumpedInto = `${hit.closing < BUMP_CRASH_SPEED ? 'You bumped' : 'Crashed'} into a ${hit.vehicle.spec.name.replace(/^[A-Z][a-z]/, start => start.toLowerCase())}`;
@@ -309,7 +316,7 @@
     });
     car.braking = pedals.brake > 0;
     carModel.userData.sync(car);
-    for (const vehicle of traffic.vehicles) vehicle.model.userData.sync(vehicle);
+    for (const thing of traffic.obstacles) thing.model.userData.sync(thing);
     placeCamera(dt);
 
     renderer.shadowMap.needsUpdate = true;

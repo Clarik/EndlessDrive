@@ -14,12 +14,14 @@
   const EDGE_ROOM = 2;              // ... and from the edge
   const SIDE_ROOM = 0.7;            // metres it wants free on each side of it to go past something
   const SEE_AHEAD = 180, SEE_BEHIND = 60;       // metres
-  const SHIFT_PER_MS = 0.28;        // moving over, it goes this far sideways for each metre along ...
-  const SHIFT_MIN = 1.5;            // ... but at least this many m/s when slow ...
+  const SHIFT_PER_MS = 0.45;        // moving over, it goes at most this far sideways for each metre along ...
+  const SHIFT_MIN = 0.5;            // ... (this many m/s when it hardly moves) ...
   const SHIFT_MAX = 2.6;            // ... and at most this many ...
   const HURRY = 1.6;                // ... times this in an emergency
   const SURE_SHARE = 0.6;           // the share of that it can count on when it works out whether it gets past
   const TRIES = [1.8, 3.6, 5.4, 7.2, 10];       // metres to the side it looks for a better line
+  const PULL_AWAY = 4;              // m/s: standing still, it reckons with this speed
+  const ROOM_AHEAD = 25;            // metres that must be free on the way round something it stands behind
   const WORTH_IT = 0.5;             // m/s^2 a line must be better before it moves over ...
   const MOVE_COST = 0.08;           // ... plus this for each metre it has to move
   const REAR_TIME = 3;              // seconds that something faster behind must be away ...
@@ -61,7 +63,7 @@
   // True when a driver moving over from d to `line` and somebody else would touch, or nearly,
   // at any moment while they pass each other in the next `soon` seconds.
   function willMeet(me, d, line, o, soon) {
-    const closing = me.speed - o.speed, reach = o.reach + 1;
+    const pace = Math.max(me.speed, PULL_AWAY), closing = pace - o.speed, reach = o.reach + 1;
     let from = 0, to = soon;                       // when they are side by side
     if (Math.abs(closing) > 0.1) {
       const a = (o.along - reach) / closing, b = (o.along + reach) / closing;
@@ -69,7 +71,7 @@
       to = Math.min(soon, Math.max(a, b));
     } else if (Math.abs(o.along) > reach) return false;
     if (from >= to) return false;
-    const mine = (t, share) => towards(d, line, share * shiftSpeed(me.speed) * t);
+    const mine = (t, share) => towards(d, line, share * shiftSpeed(pace) * t);
     // Another driver says where it is going; the player only shows it.
     const theirs = t => (o.body.line === undefined ? o.d + clamp(o.drift * Math.min(t, 2), -3, 3) : towards(o.d, o.line, shiftSpeed(o.speed) * t));
     const wide = me.spec.halfWidth + o.halfWidth + SIDE_ROOM, n = [theirs(from), theirs(to)];
@@ -77,15 +79,19 @@
     return Math.min(...m) - wide < Math.max(...n) && Math.max(...m) + wide > Math.min(...n);
   }
 
-  // The nearest thing in the way of a driver at `d` that is moving over to `line`:
+  // What is in the way of a driver at `d` that is moving over to `line`: of everything it can
+  // see, past the vehicle ahead too, the one it has to brake hardest for.
   // { gap, speed, body, d (the line it is on) }, or null.
   function inTheWay(me, d, line, seen) {
-    let best = null;
+    let best = null, least = Infinity;
     for (const o of seen) {
       const gap = o.along - o.reach;
-      if (gap < 0 || (best && gap >= best.gap)) continue;
-      const sameWay = Math.abs(line - o.line) < me.spec.halfWidth + o.halfWidth + SIDE_ROOM && Math.abs(d - o.d) < 2 * (me.spec.halfWidth + o.halfWidth);
-      if (sameWay || willMeet(me, d, line, o, MEET_AHEAD)) best = { gap, speed: o.speed, body: o.body, d: o.d };
+      if (gap < 0) continue;
+      // On the line it wants: it moves in behind, or once it has gone past, not while passing.
+      const sameWay = Math.abs(line - o.line) < me.spec.halfWidth + o.halfWidth + SIDE_ROOM;
+      if (!sameWay && !willMeet(me, d, line, o, MEET_AHEAD)) continue;
+      const accel = ED.driverAccel(me.speed, me.cruise, me.accel, { gap, speed: o.speed });
+      if (accel < least || (accel === least && gap < best.gap)) { least = accel; best = { gap, speed: o.speed, body: o.body, d: o.d }; }
     }
     return best;
   }
@@ -104,6 +110,23 @@
   // True when somebody is right beside it on the side it is moving to (step > 0 is left).
   const blockedBeside = (me, d, step, seen) => seen.some(o => Math.abs(o.along) < o.reach + 0.5 &&
     (o.d - d) * step > 0 && Math.abs(o.d - d) < me.spec.halfWidth + o.halfWidth + SIDE_ROOM / 2);
+
+  // Standing right behind something: the nearest line that leads past it, if it backs up a
+  // little first, or null when everything ahead is blocked.
+  function wayRound(me, d, range, seen) {
+    for (const step of TRIES) {
+      for (const side of [1, -1]) {
+        const to = clamp(d + side * step, range[0], range[1]);
+        if (Math.abs(to - d) < 0.5) continue;
+        if (seen.every(o => o.along < -o.reach || o.along > o.reach + ROOM_AHEAD || Math.abs(to - o.d) > me.spec.halfWidth + o.halfWidth + SIDE_ROOM)) return to;
+      }
+    }
+    return null;
+  }
+
+  // True when there is room to back up: nothing close behind.
+  const clearBehind = (me, d, seen, room) => !seen.some(o => o.along < 0 && -o.along - o.reach < room &&
+    Math.abs(o.d - d) < me.spec.halfWidth + o.halfWidth + SIDE_ROOM);
 
   // The line a driver takes next. me: { spec, speed, cruise, accel }; d is where it is, line
   // the one it is on or moving to, wish the one it would like if nothing were in the way.
@@ -125,5 +148,5 @@
     return best;
   }
 
-  Object.assign(ED, { lineRange, lookAround, inTheWay, clearBeside, blockedBeside, chooseLine, shiftSpeed, HURRY });
+  Object.assign(ED, { lineRange, lookAround, inTheWay, clearBeside, blockedBeside, wayRound, clearBehind, chooseLine, shiftSpeed, HURRY });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

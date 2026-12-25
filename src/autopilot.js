@@ -131,7 +131,7 @@
     // On the Runway: looks round, chooses a line and moves over to it.
     takeLine(dt, track, car) {
       const d = track.distanceFromRoad(car.x, car.z), range = ED.lineRange(track, car.spec, this.direction);
-      const seen = ED.lookAround(track, car, this.direction, this.traffic.vehicles);
+      const seen = ED.lookAround(track, car, this.direction, this.traffic.obstacles);
       const me = { spec: car.spec, speed: Math.max(0, car.speed), cruise: TOP_SPEED[track.courseId] / 3.6, accel: RUNWAY_ACCEL };
       if (this.line === null) this.line = this.laneD = clamp(d, range[0], range[1]);
       this.thinkIn -= dt;
