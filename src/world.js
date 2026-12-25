@@ -1,7 +1,8 @@
 // Builds the visible world around the car: hilly ground, road, dirt path and forest
 // (and on the ocean road the sea fence, sand and rocks; the water and fish are in ocean.js;
 // on the mountain road the guardrail, bare rock, pines and snowy peaks far away; on the
-// normal road the fields, houses and street lights).
+// normal road the fields, houses and street lights; on the runway its paint and lights, the
+// aprons, and the hangars, tower and planes from airport.js).
 // Pieces are made as the car approaches and thrown away behind it, in every direction.
 // Every height comes from track.heightAt, the same function the car stands on.
 // Each piece keeps its points relative to its own corner, and is then put in its place. The
@@ -172,6 +173,9 @@
         rock: new THREE.MeshLambertMaterial({ color: 0xffffff }),
         asphalt: new THREE.MeshLambertMaterial({ color: 0x3a3b3e, ...onTop }),
         paint: new THREE.MeshLambertMaterial({ color: 0xe8e4d4, ...onTop }),
+        runway: new THREE.MeshLambertMaterial({ color: 0x55585c, ...onTop }),
+        concrete: new THREE.MeshLambertMaterial({ color: 0x8b8d8a, ...onTop }),
+        airport: new THREE.MeshLambertMaterial({ vertexColors: true }),
         dirt: new THREE.MeshLambertMaterial({ color: 0x8a6a45, ...onTop }),
         trunk: new THREE.MeshLambertMaterial({ color: 0x5a3d26 }),
         leaves: new THREE.MeshLambertMaterial({ color: 0xffffff }),
@@ -185,6 +189,7 @@
       this.postGeometry = new THREE.BoxGeometry(0.12, 1.15, 0.12).translate(0, 0.45, 0);
       this.boxGeometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);   // stands on its base
       this.roofGeometry = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+      this.airportGeometry = null;       // made the first time the runway is shown
       this.peaks = null;
       this.setTrack(track);
     }
@@ -322,6 +327,7 @@
 
       const h = t.heightAt;
 
+      if (t.course.airport) return this.buildRunwayPiece(cellZ, z0, z1);
       pushStrip(road, t.roadX, t.roadSlope, z0, z1, 0, t.roadHalfWidth, h, ROAD_Y);
       for (const side of [1, -1]) {
         pushStrip(paint, t.roadX, t.roadSlope, z0, z1, side * (t.roadHalfWidth - 0.3), 0.1, h, LINE_Y);
@@ -349,6 +355,70 @@
       return group;
     }
 
+    // One piece of the runway: tarmac with a runway's own paint, the aprons and taxiways beside
+    // it, and small lights along both edges.
+    buildRunwayPiece(cellZ, z0, z1) {
+      const THREE = globalThis.THREE;
+      const t = this.track, m = this.materials, h = t.heightAt, half = t.roadHalfWidth;
+      const tarmac = [], paint = [], concrete = [];
+      const strip = (out, from, to, middle, halfWidth, lift) => pushStrip(out, t.roadX, t.roadSlope, from, to, middle, halfWidth, h, lift);
+      strip(tarmac, z0, z1, 0, half, ROAD_Y);
+      for (const side of [1, -1]) strip(paint, z0, z1, side * (half - 1), 0.45, LINE_Y);
+      strip(paint, z0 + 10, z0 + 40, 0, 0.45, LINE_Y);                       // centre line: 30 m of paint, 20 m gap
+      if (cellZ % 4 === 0) {                                                  // touchdown marks, every 200 m
+        const bars = cellZ % 12 === 0 ? [[8, 3]] : [[6, 0.9], [8.5, 0.9], [11, 0.9]];
+        for (const side of [1, -1]) for (const [middle, halfWidth] of bars) strip(paint, z0 + 12, z0 + 36, side * middle, halfWidth, LINE_Y);
+      }
+      const { aprons, taxiwayGap, taxiwayHalfWidth } = t.course.airport;
+      for (const [from, to] of aprons) {
+        strip(concrete, z0, z1, (from + to) / 2, (to - from) / 2, DIRT_Y);
+        const near = from > 0 ? from : to, edge = Math.sign(near) * half;   // the taxiways cross the grass in between
+        for (let zt = Math.ceil((z0 - taxiwayHalfWidth) / taxiwayGap) * taxiwayGap; zt - taxiwayHalfWidth < z1; zt += taxiwayGap) {
+          const a = Math.max(z0, zt - taxiwayHalfWidth), b = Math.min(z1, zt + taxiwayHalfWidth);
+          if (b > a) strip(concrete, a, b, (near + edge) / 2, Math.abs(near - edge) / 2, DIRT_Y);
+        }
+      }
+      const group = new THREE.Group();
+      group.position.z = z0;
+      group.add(stripMesh(tarmac, m.runway, z0), stripMesh(paint, m.paint, z0), stripMesh(concrete, m.concrete, z0));
+
+      const lights = new THREE.InstancedMesh(this.boxGeometry, m.lamp, 4), matrix = new THREE.Matrix4();
+      [0, 1, 2, 3].forEach(i => {
+        const z = z0 + 12.5 + (i >> 1) * 25, x = t.roadX(z) + (i % 2 ? 1 : -1) * (half + 0.7);
+        lights.setMatrixAt(i, matrix.makeScale(0.22, 0.32, 0.22).setPosition(x, h(x, z), z - z0));
+      });
+      lights.computeBoundingSphere();
+      group.add(lights);
+      this.scene.add(group);
+      return group;
+    }
+
+    // Hangars, the control tower and parked planes.
+    addAirport(group, things) {
+      if (things.length === 0) return;
+      const THREE = globalThis.THREE, { x: x0, z: z0 } = group.position, matrix = new THREE.Matrix4(), colour = new THREE.Color();
+      this.airportGeometry = this.airportGeometry || {
+        hangar: ED.hangarGeometry(), tower: ED.towerGeometry(), plane: ED.planeGeometry(), tail: ED.tailGeometry(),
+      };
+      const draw = (kind, list, colourOf) => {
+        const mesh = new THREE.InstancedMesh(this.airportGeometry[kind], this.materials.airport, list.length);
+        list.forEach(({ main }, i) => {
+          mesh.setMatrixAt(i, matrix.makeTranslation(main.x - x0, this.track.heightAt(main.x, main.z), main.z - z0));
+          colourOf(colour, main.shade);
+          mesh.setColorAt(i, colour);
+        });
+        mesh.computeBoundingSphere();
+        group.add(...shaded(mesh));
+      };
+      const pale = (c, shade) => c.setScalar(0.85 + shade * 0.15);
+      for (const kind of ['hangar', 'tower', 'plane']) {
+        const list = things.filter(item => item.airport === kind);
+        if (list.length === 0) continue;
+        draw(kind, list, pale);
+        if (kind === 'plane') draw('tail', list, (c, shade) => c.set(ED.tailColour(shade)));
+      }
+    }
+
     // The sea fence (or the mountain guardrail) along one piece of road: posts and two rails.
     buildFence(z0, z1) {
       const THREE = globalThis.THREE;
@@ -373,13 +443,14 @@
     buildTreeCell(cellX, cellZ) {
       const THREE = globalThis.THREE;
       const items = ED.treesForCell(this.track, this.seed, cellX, cellZ);
-      const trees = items.filter(item => !item.rock && !item.house && !item.pole);
+      const trees = items.filter(item => !item.rock && !item.house && !item.pole && !item.airport);
       const rocks = items.filter(item => item.rock);
       const group = new THREE.Group();
       const x0 = cellX * ED.CELL_SIZE, z0 = cellZ * ED.CELL_SIZE;
       group.position.set(x0, 0, z0);
       this.addHouses(group, items.filter(item => item.house));
       this.addStreetLights(group, items.filter(item => item.pole));
+      this.addAirport(group, items.filter(item => item.airport && item.main));
       if (rocks.length > 0) {
         const mesh = new THREE.InstancedMesh(this.rockGeometry, this.materials.rock, rocks.length);
         const matrix = new THREE.Matrix4(), colour = new THREE.Color();

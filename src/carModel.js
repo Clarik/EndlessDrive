@@ -245,6 +245,7 @@
   }
 
   ED.createVehicleModel = createVehicleModel;
+  ED.joinGeometries = join;
   ED.disposeVehicleModel = disposeVehicleModel;
   ED.createCarModel = () => createVehicleModel(ED.VEHICLES.car);
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

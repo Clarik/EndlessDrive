@@ -73,7 +73,7 @@ function courseStats(courseId, seed = 11) {
 
 test('the courses get twistier: Straight, then Semi straight, then Lost in the forest', () => {
   const [straight, semi, forest] = ['straight', 'semi', 'forest'].map(id => courseStats(id));
-  assert.deepStrictEqual(ED.COURSE_ORDER, ['straight', 'semi', 'forest', 'ocean', 'mountain', 'country']);
+  assert.deepStrictEqual(ED.COURSE_ORDER, ['straight', 'semi', 'forest', 'ocean', 'mountain', 'country', 'runway']);
   assert.ok(straight.mean * 2 < semi.mean && semi.mean * 2 < forest.mean,
     `mean curvature: ${straight.mean.toFixed(4)} < ${semi.mean.toFixed(4)} < ${forest.mean.toFixed(4)}`);
   assert.ok(straight.minRadius > 300, `straight: tightest bend ${straight.minRadius.toFixed(0)} m`);
@@ -121,7 +121,8 @@ test('the road never climbs or drops more than the grade cap, on every course', 
     let steepest = 0;
     for (let i = 1; i < p.length; i++) steepest = Math.max(steepest, Math.abs(p[i].y - p[i - 1].y) / (p[i].s - p[i - 1].s));
     assert.ok(steepest <= ED.GRADE_CAP, `${id}: ${(steepest * 100).toFixed(1)}% slope`);
-    assert.ok(steepest > ED.GRADE_CAP / 3, `${id}: should have real hills`);
+    if (id === 'runway') assert.ok(steepest < 0.005, 'a runway is flat');
+    else assert.ok(steepest > ED.GRADE_CAP / 3, `${id}: should have real hills`);
   }
 });
 

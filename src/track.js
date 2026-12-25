@@ -22,6 +22,9 @@
 // with a guardrail along the drop that works like the sea fence (track.fence). The normal
 // road runs through flat farmland with fields, houses and street lights. Both have
 // two-way traffic (see traffic.js).
+//
+// The runway is a wide, straight, flat airport runway, with concrete aprons on both sides
+// (see airport.js) and short taxiways from it to them. All of that counts as road.
 (function (ED) {
   'use strict';
 
@@ -105,8 +108,20 @@
       streetLights: { side: -1, gap: 45, offset: 1.3 },        // on the right, past the edge of the road
       traffic: { speed: 80, perLane: 4 },
     },
+    runway: {
+      name: 'Runway',
+      bends: [],                                                // dead straight
+      roadHalfWidth: 22, pathOffset: 40, noPath: true,         // 44 m wide, like a real one
+      treesPerCell: 5, clearing: 90, leafyShare: 0.6,           // trees only outside the airfield
+      fog: [100, 300], light: 1.12, clouds: 0.4,
+      rise: [{ amp: 1, len: 250 }],                             // 0.4%: as good as flat
+      hills: [{ amp: 1.5, size: 150 }, { amp: 0.4, size: 45 }],
+      flatBeside: 85,                                           // metres of level ground beside it, for the aprons
+      // Concrete from ... to ... metres left (+) of the centre line, and the taxiways to it.
+      airport: { aprons: [[-104, -40], [40, 82]], taxiwayGap: 400, taxiwayHalfWidth: 10 },
+    },
   };
-  const COURSE_ORDER = ['straight', 'semi', 'forest', 'ocean', 'mountain', 'country'];
+  const COURSE_ORDER = ['straight', 'semi', 'forest', 'ocean', 'mountain', 'country', 'runway'];
   const SEA_BELOW_ROAD = 3;       // metres from the road's lowest point down to sea level
   const LAND_ABOVE_SEA = 1.5;     // inland hollows stop this far above the sea, so no lakes
   const DEFAULT_COURSE = 'semi';
@@ -214,7 +229,8 @@
       const base = roadHeight(z + (s / Math.sqrt(1 + s * s)) * stationShift(d));
       if (coast) return coastHeight(x, z, base, coast.side * d);
       if (side) return mountainHeight(x, z, base, side.dropSide * d);
-      const hillShare = ED.smoothstep(FLAT_SHOULDER, FLAT_SHOULDER + HILL_BLEND, distanceFromWays(x, z));
+      const flat = course.flatBeside || FLAT_SHOULDER;
+      const hillShare = ED.smoothstep(flat, flat + HILL_BLEND, distanceFromWays(x, z));
       return hillShare > 0 ? base + hillShare * hills(x, z) : base;
     }
 
@@ -293,8 +309,17 @@
     // The steepest slope the road's waves can ever add up to.
     const maxRoadGrade = course.rise.reduce((g, r) => g + r.amp / r.len, 0);
 
+    // On the runway: true on the aprons and on the taxiways to them.
+    const airport = course.airport;
+    const nearestTaxiwayZ = z => Math.round(z / airport.taxiwayGap) * airport.taxiwayGap;
+    function onApron(d, z) {
+      if (airport.aprons.some(([from, to]) => d >= from && d <= to)) return true;
+      return Math.abs(z - nearestTaxiwayZ(z)) <= airport.taxiwayHalfWidth && d >= airport.aprons[0][0] && d <= airport.aprons[1][1];
+    }
+
     function surfaceAt(x, z) {
       if (Math.abs(distanceFromRoad(x, z)) <= roadHalfWidth) return 'road';
+      if (airport && onApron(distanceFromRoad(x, z), z)) return 'road';
       if (!course.noPath && (Math.abs(distanceFromPath(x, z)) <= PATH_HALF_WIDTH || onSpur(x, z))) return 'dirt';
       return 'grass';
     }

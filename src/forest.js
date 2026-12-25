@@ -62,6 +62,7 @@
       trees.push({ x, z, radius: HOUSE_RADIUS, house: true, height: 3, yaw: Math.atan(track.roadSlope(z)), shade, roofShade });
     }
     trees.push(...streetLightsForCell(track, cellX, cellZ));
+    if (track.course.airport) trees.push(...ED.airportForCell(track, seed, cellX, cellZ));
     return trees;
   }
 
@@ -70,7 +71,8 @@
   const isLeafy = (tree, course) => (tree.shade * 7919) % 1 < (course.leafyShare || 0);
 
   // What to call one of the things above when the car hits it.
-  const obstacleName = item => (item.rock ? 'rock' : item.house ? 'house' : item.pole ? 'street light' : 'tree');
+  const AIRPORT_NAMES = { hangar: 'hangar', tower: 'control tower', plane: 'parked plane' };
+  const obstacleName = item => (item.airport ? AIRPORT_NAMES[item.airport] : item.rock ? 'rock' : item.house ? 'house' : item.pole ? 'street light' : 'tree');
 
   Object.assign(ED, { obstacleName, isLeafy, CELL_SIZE, cellOf, treesForCell, HOUSE_RADIUS });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

@@ -31,7 +31,7 @@ In both modes:
 | Handbrake | **Space** locks the rear wheels: at speed, steer with it held and the rear slides round; when stopped it holds the car |
 | Gearbox | **T** switches between manual (the default) and automatic |
 | Vehicle | **V** cycles Car (the default), Big SUV, Bus, Truck and Motorbike |
-| Course | **K** cycles Straight, Semi straight (the default), Lost in the forest, Ocean road, Mountain road and Normal road |
+| Course | **K** cycles Straight, Semi straight (the default), Lost in the forest, Ocean road, Mountain road, Normal road and Runway |
 | Self-driving | **P** turns it on and off; any steering, pedal or gear input also takes control back |
 | Camera | **C** switches between the chase view and the driver's seat |
 | Controls hint | **H** or the button on screen shows or hides it |
@@ -96,8 +96,8 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
 - Courses: **Straight** has long straights and a wider road; **Semi straight** winds;
   **Lost in the forest** is a narrow lane with tight S-bends, trees close to the edge,
   and dark, misty light; **Ocean road** follows a coast; **Mountain road** climbs a
-  mountainside; **Normal road** runs through fields and villages. The last two have
-  two-way traffic. Switching course puts you stopped on the new road.
+  mountainside; **Normal road** runs through fields and villages; **Runway** is a wide,
+  flat airport runway. The Mountain road and the Normal road have two-way traffic. Switching course puts you stopped on the new road.
 - Ocean road: the sea is on your left. A metal fence runs just past the edge of the road
   on that side, and nothing gets through it, at any speed or angle: hit it straight on
   and you stop, hit it at a slant and you scrape along it. Past the fence the land drops
@@ -110,6 +110,9 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
 - Normal road: flat to gently rolling countryside with coloured fields, houses, trees
   and street lights on the right side of the road (poles stop you like trees). Wider,
   faster bends.
+- Runway: an endless airport runway, 44 m wide, dead straight and flat, with runway paint
+  and lights along the edges. Concrete aprons with hangars, a control tower and parked
+  planes stand on both sides (they stop you like trees), with a taxiway to them every 400 m.
 - Traffic (Mountain road and Normal road only): one lane each way with a dashed centre
   line. Cars, big SUVs, buses, trucks and motorbikes drive in both lanes, keep to their
   own lane, slow down for bends, and never overtake. They drive like real drivers: they
@@ -178,8 +181,9 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | --- | --- |
 | `src/clock.js` | How much game time passes in each frame, and whether the computer keeps up |
 | `src/terrain.js` | Smooth noise for the hills |
-| `src/track.js` | The six courses, where the road, path and dirt tracks are, the ground height, and what surface is under a point |
+| `src/track.js` | The seven courses, where the road, path and dirt tracks are, the ground height, and what surface is under a point |
 | `src/forest.js` | Which trees, rocks, houses and street lights are in each 50 m square of the world |
+| `src/airport.js` | The hangars, control tower and parked planes beside the Runway |
 | `src/steering.js` | The steering wheel: mouse drag or A/D to turn, slow return to centre |
 | `src/shifter.js` | The H-pattern gear stick |
 | `src/gearbox.js` | Manual and automatic gearboxes, and E/Q gear steps |

@@ -133,8 +133,8 @@
   const impactLevel = speed => (speed < 0.6 ? 0 : clamp(0.15 + speed / 14, 0, 1));
 
   // Which hit sound each thing beside the road makes: rocks and houses are stone, street
-  // lights ring like a rail.
-  const obstacleSound = item => (item.rock || item.house ? 'stone' : item.pole ? 'metal' : 'tree');
+  // lights, hangars and planes ring like a rail.
+  const obstacleSound = item => (item.rock || item.house || item.airport === 'tower' ? 'stone' : item.pole || item.airport ? 'metal' : 'tree');
 
   // The background of each course.
   //   wind   : loudness of the wind in the trees or over the rocks, made from soft noise;
@@ -148,6 +148,7 @@
     ocean: { wind: 0.14, windHz: 450, birds: 0, gulls: 0.6, waves: 0.8 },
     mountain: { wind: 0.26, windHz: 350, birds: 0.3, gulls: 0, waves: 0 },
     country: { wind: 0.1, windHz: 550, birds: 1.2, gulls: 0, waves: 0 },
+    runway: { wind: 0.16, windHz: 450, birds: 0.4, gulls: 0, waves: 0 },
   };
   const ambienceOf = courseId => AMBIENCES[courseId] || AMBIENCES.semi;
 
