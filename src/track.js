@@ -119,6 +119,8 @@
       flatBeside: 85,                                           // metres of level ground beside it, for the aprons
       // Concrete from ... to ... metres left (+) of the centre line, and the taxiways to it.
       airport: { aprons: [[-104, -40], [40, 82]], taxiwayGap: 400, taxiwayHalfWidth: 10 },
+      // No lanes: the traffic swarms over the whole runway (see swarm.js).
+      traffic: { speed: 80, perLane: 9, most: 18, spread: 0.6, gap: 20, open: true },
     },
   };
   const COURSE_ORDER = ['straight', 'semi', 'forest', 'ocean', 'mountain', 'country', 'runway'];

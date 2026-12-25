@@ -6,6 +6,8 @@
 // asks to be put back on the road.
 // With traffic about it keeps a safe gap behind whatever is ahead in its lane and slows
 // down or stops behind it; it never overtakes, and never swerves into the oncoming lane.
+// On the Runway, which has no lanes, it picks its line the way the traffic there does (swarm.js),
+// so it goes round whatever is slow or standing.
 (function (ED) {
   'use strict';
 
@@ -21,6 +23,8 @@
   const UPSHIFT_SHARE = 0.8;        // manual gearbox: change up at this share of the redline ...
   const DOWNSHIFT_SHARE = 0.29;     // ... and down when the engine drops below this share
   const LANE_EDGE_ROOM = 0.4;       // metres a wide vehicle keeps from the edge of the road
+  const RUNWAY_ACCEL = 2.5;         // m/s^2 it reckons with when it picks a line on the Runway ...
+  const THINK_EVERY = 0.25;         // ... which it does this often (seconds)
   const SHIFT_PAUSE = 0.5;          // seconds between its gear changes
   const CLUTCH_TIME = 0.15;         // seconds the clutch is in during each change
   const STUCK_TIME = 1.2;           // seconds pressing the gas without moving before backing out
@@ -55,6 +59,9 @@
       this.wantsRescue = false;
       this.dodge = null;                // { untilZ }: aiming at the other lane for a while, round a tree
       this.leader = null;               // what it is following in its lane, if anything
+      this.line = null;                 // on the Runway: the line it wants, metres left of the middle ...
+      this.laneD = null;                // ... the one it is on while moving over ...
+      this.thinkIn = 0;                 // ... and the seconds until it looks again
     }
 
     setActive(on) {
@@ -73,6 +80,7 @@
       const dir = this.direction, s = track.roadSlope(car.z);
       const z = car.z + dir * distance / Math.sqrt(1 + s * s);
       if (this.dodge && dir * (car.z - this.dodge.untilZ) > 0) this.dodge = null;
+      if (this.laneD !== null) return { x: track.roadX(z) + this.laneD, z };
       const side = this.dodge ? 1 : -1;
       const offset = this.laneOffset(track, car);
       return { x: track.roadX(z) + side * dir * offset, z };
@@ -108,7 +116,8 @@
       if (this.traffic && this.traffic.active) {
         const side = this.dodge ? 1 : -1;
         const laneD = side * this.direction * this.laneOffset(track, car);
-        const leader = this.traffic.leaderAhead(car.x, car.z, this.direction, laneD, ED.vehicleHalfLength(car.spec));
+        const leader = this.laneD !== null ? this.ahead
+          : this.traffic.leaderAhead(car.x, car.z, this.direction, laneD, ED.vehicleHalfLength(car.spec));
         if (leader) {
           const wanted = FOLLOW_MIN_GAP + FOLLOW_TIME_GAP * v;
           target = Math.min(target, Math.max(0, leader.speed + (leader.gap - wanted) * FOLLOW_GAIN));
@@ -117,6 +126,23 @@
         }
       }
       return target;
+    }
+
+    // On the Runway: looks round, chooses a line and moves over to it.
+    takeLine(dt, track, car) {
+      const d = track.distanceFromRoad(car.x, car.z), range = ED.lineRange(track, car.spec, this.direction);
+      const seen = ED.lookAround(track, car, this.direction, this.traffic.vehicles);
+      const me = { spec: car.spec, speed: Math.max(0, car.speed), cruise: TOP_SPEED[track.courseId] / 3.6, accel: RUNWAY_ACCEL };
+      if (this.line === null) this.line = this.laneD = clamp(d, range[0], range[1]);
+      this.thinkIn -= dt;
+      if (this.thinkIn <= 0) {
+        this.line = ED.chooseLine(me, d, this.line, this.line, range, seen);
+        this.thinkIn = THINK_EVERY;
+      }
+      const most = ED.shiftSpeed(me.speed) * dt, step = clamp(this.line - this.laneD, -most, most);
+      if (ED.blockedBeside(me, d, step, seen)) this.line = this.laneD;
+      else this.laneD += step;
+      this.ahead = ED.inTheWay(me, d, this.line, seen);
     }
 
     // How far its lane's middle is from the road's centre line: the lane middle, or nearer
@@ -173,6 +199,8 @@
         const alongRoad = Math.atan(track.roadSlope(car.z));
         this.direction = Math.cos(car.heading - alongRoad) >= 0 ? 1 : -1;
       }
+      if (traffic && traffic.open) this.takeLine(dt, track, car);
+      else this.line = this.laneD = null;
       const shifting = this.shiftWait > SHIFT_PAUSE - CLUTCH_TIME && !gearbox.automatic;
       const lookAhead = Math.min(LOOK_AHEAD_MAX, LOOK_AHEAD_BASE + LOOK_AHEAD_PER_MS * Math.abs(car.speed));
       const forwardWheel = this.steerTowards(car, this.lanePoint(track, car, lookAhead));

@@ -97,7 +97,8 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
   **Lost in the forest** is a narrow lane with tight S-bends, trees close to the edge,
   and dark, misty light; **Ocean road** follows a coast; **Mountain road** climbs a
   mountainside; **Normal road** runs through fields and villages; **Runway** is a wide,
-  flat airport runway. The Mountain road and the Normal road have two-way traffic. Switching course puts you stopped on the new road.
+  flat airport runway. The last three have
+  traffic. Switching course puts you stopped on the new road.
 - Ocean road: the sea is on your left. A metal fence runs just past the edge of the road
   on that side, and nothing gets through it, at any speed or angle: hit it straight on
   and you stop, hit it at a slant and you scrape along it. Past the fence the land drops
@@ -113,7 +114,13 @@ reverse gear too, so it can back out of trees.) The numbers for each vehicle are
 - Runway: an endless airport runway, 44 m wide, dead straight and flat, with runway paint
   and lights along the edges. Concrete aprons with hangars, a control tower and parked
   planes stand on both sides (they stop you like trees), with a taxiway to them every 400 m.
-- Traffic (Mountain road and Normal road only): one lane each way with a dashed centre
+- The Runway is full of vehicles, up to 18 near you at a time, going both ways and each on
+  its own half. There are no lanes: every driver picks its own line, drifts to another when
+  it feels like it, and overtakes. They look ahead and in their mirrors: they go round
+  whatever is slow or standing in their way (you too), slowing down a little to pass it,
+  dodge if you come towards them, and stop if there is no way round. Self-driving finds
+  its way through them like that too.
+- Traffic (Mountain road and Normal road): one lane each way with a dashed centre
   line. Cars, big SUVs, buses, trucks and motorbikes drive in both lanes, keep to their
   own lane, slow down for bends, and never overtake. They drive like real drivers: they
   pull away briskly, keep a gap that grows with their speed, brake early and gently for
@@ -193,7 +200,8 @@ Plain JavaScript files loaded with `<script>` tags, each adding to one shared
 | `src/car.js` | Engine, gears, automatic clutch, brakes, steering, tree crashes and the sea fence, for any vehicle |
 | `src/rescue.js` | The far-from-road countdown and putting the car back |
 | `src/driver.js` | How a driver in the traffic decides to speed up, follow, slow down and stop |
-| `src/traffic.js` | Two-way traffic: lanes, following, bumps with weight, getting back into the lane |
+| `src/swarm.js` | How a driver on the Runway picks its line: who is in the way, mirrors, going round |
+| `src/traffic.js` | The traffic: lanes, following, bumps with weight, getting back into the lane |
 | `src/sky.js` | The sky with its sun and clouds, the fog, and the light and shadows of each course |
 | `src/world.js` | Builds and removes the hilly ground, fields, road, forest, rocks, houses, street lights, guardrails and far mountain peaks around the car |
 | `src/ocean.js` | The sea on the Ocean road: waves and fish |

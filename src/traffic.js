@@ -1,4 +1,4 @@
-// Two-way traffic on the Mountain road and the Normal road. Pure maths with no Three.js;
+// Traffic on the Mountain road, the Normal road and the Runway. Pure maths with no Three.js;
 // main.js draws each vehicle with the same models the player drives.
 //
 // Each vehicle is one of the five vehicle types (car, SUV, bus, truck, motorbike) and
@@ -9,6 +9,10 @@
 // driver.js for how it decides.
 // Vehicles appear far ahead and behind the player and are removed when they get far away,
 // so there are only a few at a time.
+//
+// The Runway has no lanes (course.traffic.open). There are more vehicles there, and each one
+// picks its own line on its half of the runway, overtakes, and steers round whatever is in its
+// way; see swarm.js.
 //
 // Bumps: when the player hits a vehicle, or two vehicles touch, both are pushed apart with
 // their weights (an impulse, like snooker balls with a little bounce), so a truck barely
@@ -27,7 +31,7 @@
   const PLAYER_CLEAR = 60;          // ... and never closer to the player than this
   const SPAWN_GAP = 35;             // metres kept clear around a new vehicle in its lane
   const SPAWN_EVERY = 0.4;          // seconds between tries to add a vehicle
-  const MAX_VEHICLES = 12;
+  const MAX_VEHICLES = 12;          // unless the course says otherwise (traffic.most)
   const LANDING_CLEAR = 50;         // metres cleared where the player is put down: room for a fast car to stop
   const LANE_EDGE_ROOM = 0.4;       // metres a wide vehicle keeps from the edge of the road
 
@@ -53,6 +57,8 @@
   const FOOT_UP = 6;                // ... and how gently it goes back to the gas
   const BRAKE_LIGHT_AT = 0.7;       // m/s^2; slowing down harder than this takes the brake
   const BRAKE_LIGHT_TIME = 0.4;     // seconds the brake lights stay on at least, so they don't flicker
+  const THINK_EVERY = [0.2, 0.45];  // seconds between a driver's choices of line, on the Runway ...
+  const NEW_WISH = [6, 18];         // ... and until it feels like another line
   const LOOK_FOR_LEADER = 110;      // metres ahead it watches its lane
   const STANDING = 2;               // m/s; anything slower than this counts as standing
 
@@ -172,6 +178,9 @@
 
     get active() { return Boolean(this.track && this.track.course.traffic); }
 
+    // True where there are no lanes: the Runway.
+    get open() { return this.active && Boolean(this.track.course.traffic.open); }
+
     // Swaps to a course: removes every vehicle; courses with traffic fill up again.
     setTrack(track) {
       this.clear();
@@ -198,19 +207,22 @@
       this.stats.removed++;
     }
 
-    // Adds a vehicle in a lane (dir +1 towards +z, -1 towards -z) at z, already moving.
-    addVehicle(typeId, dir, z, cruiseKmh) {
+    // Adds a vehicle in a lane (dir +1 towards +z, -1 towards -z) at z, already moving. On the
+    // Runway `line` is where it drives, in metres left of the centre line.
+    addVehicle(typeId, dir, z, cruiseKmh, line = null) {
       const track = this.track, spec = ED.VEHICLES[typeId];
-      const laneD = laneOffset(track, spec, dir);
+      const laneD = line ?? laneOffset(track, spec, dir);
       const at = roadPoint(track, z, laneD);
       const v = {
         id: this.nextId++, spec, dir, laneD,
         cruise: cruiseKmh / 3.6, accel: TYPES.find(t => t.id === typeId).accel,
         paint: PAINTS[Math.floor(this.random() * PAINTS.length)],
         x: at.x, z: at.z, heading: laneHeading(track, at.z, dir), speed: 0,
+        line: laneD, wish: laneD, thinkIn: 0, wishFor: this.between(NEW_WISH),
         state: 'drive', vx: 0, vz: 0, spin: 0, wait: 0, rejoining: false, troubleFor: 0, knockedFor: 0,
         turnRate: 0, wheelSteer: 0, wheelSpin: 0, slip: 0, pedal: 0, braking: false, brakeFor: 0, y: 0, pitch: 0, roll: 0, grade: 0,
       };
+      if (!this.open) delete v.line;            // in a lane it has no line of its own
       v.speed = Math.min(v.cruise, this.bendSpeed(v));
       ED.settleOnGround(v, track);
       this.vehicles.push(v);
@@ -218,6 +230,8 @@
       if (this.view) this.view.add(v);
       return v;
     }
+
+    between([from, to]) { return from + this.random() * (to - from); }
 
     // The nearest thing ahead in a lane: { gap (metres between bumpers), speed (m/s along
     // the lane) }, or null. `others` are any bodies; anything over the lane's edge counts.
@@ -254,6 +268,7 @@
     // Lane driving: steer at a point up the lane, and choose a speed.
     drive(dt, v, others) {
       const track = this.track, spec = v.spec;
+      if (this.open) this.takeLine(dt, v, others);
       const look = LOOK_AHEAD_BASE + LOOK_AHEAD_PER_MS * v.speed;
       const s = track.roadSlope(v.z);
       const aim = roadPoint(track, v.z + v.dir * look / Math.sqrt(1 + s * s), v.laneD);
@@ -262,7 +277,7 @@
       const maxCurve = Math.tan((ED.MAX_WHEEL_ANGLE / spec.steeringRatio) * Math.PI / 180) / spec.wheelbase;
       const curve = clamp((2 * Math.sin(off)) / Math.max(1, Math.hypot(dx, dz)), -maxCurve, maxCurve);
 
-      v.leader = this.leaderIn(v.x, v.z, v.dir, v.laneD, halfLength(spec), others, v);
+      if (!this.open) v.leader = this.leaderIn(v.x, v.z, v.dir, v.laneD, halfLength(spec), others, v);
       const limit = Math.min(this.bendSpeed(v), this.passingLimit(v, others));
       const wanted = ED.driverAccel(v.speed, v.rejoining ? Math.min(v.cruise, REJOIN_SPEED) : v.cruise, v.accel, v.leader);
       this.press(dt, v, Math.min(wanted, Math.max(-BEND_BRAKING, (limit - v.speed) / 0.2)));
@@ -278,6 +293,26 @@
         const angleError = Math.abs(wrapAngle(laneHeading(track, v.z, v.dir) - v.heading));
         if (sideError < BACK_IN_LANE && angleError < BACK_IN_LANE_ANGLE) v.rejoining = false;
       }
+    }
+
+    // On the Runway: looks round, chooses a line and moves over to it.
+    takeLine(dt, v, others) {
+      const track = this.track, d = track.distanceFromRoad(v.x, v.z), seen = ED.lookAround(track, v, v.dir, others);
+      const range = ED.lineRange(track, v.spec, v.dir);
+      v.thinkIn -= dt;
+      v.wishFor -= dt;
+      if (v.wishFor <= 0) {
+        v.wish = this.between(range);
+        v.wishFor = this.between(NEW_WISH);
+      }
+      if (v.thinkIn <= 0) {
+        v.line = ED.chooseLine(v, d, v.line, v.wish, range, seen);
+        v.thinkIn = this.between(THINK_EVERY);
+      }
+      const most = ED.shiftSpeed(v.speed) * (v.pedal < -BEND_BRAKING ? ED.HURRY : 1) * dt, step = clamp(v.line - v.laneD, -most, most);
+      if (ED.blockedBeside(v, d, step, seen)) v.line = v.laneD;       // somebody is there after all: stay
+      else v.laneD += step;
+      v.leader = ED.inTheWay(v, d, v.line, seen);
     }
 
     // Works the pedals: `wanted` is the speed change (m/s^2) the driver is after. The foot goes
@@ -341,6 +376,10 @@
       }
       v.state = 'drive';
       v.rejoining = true;
+      if (this.open) {                          // it drives on from where it is
+        const range = ED.lineRange(track, v.spec, v.dir), d = track.distanceFromRoad(v.x, v.z);
+        v.laneD = v.line = v.wish = clamp(d, range[0], range[1]);
+      }
     }
 
     // A change of velocity from a bump. A real push sends it sliding and spinning.
@@ -407,10 +446,10 @@
     // On a fresh course the whole stretch is filled at once.
     spawn(player) {
       const track = this.track, r = this.random;
-      const perLane = track.course.traffic.perLane || 3;
+      const { perLane = 3, most = MAX_VEHICLES, spread = SPEED_SPREAD, gap = SPAWN_GAP } = track.course.traffic;
       const fwd = this.playerDirection(player);
       const fill = !this.filled;
-      for (let tries = 0; tries < (fill ? 60 : 1) && this.vehicles.length < MAX_VEHICLES; tries++) {
+      for (let tries = 0; tries < (fill ? 60 : 1) && this.vehicles.length < most; tries++) {
         const counts = { 1: 0, '-1': 0 };
         for (const v of this.vehicles) counts[v.dir]++;
         const dir = counts[1] === counts[-1] ? (r() < 0.5 ? 1 : -1) : counts[1] < counts[-1] ? 1 : -1;
@@ -422,11 +461,12 @@
         else along = behind ? -(BEHIND - r() * SPAWN_ZONE) : AHEAD - r() * SPAWN_ZONE;
         const z = player.z + fwd * along;
         const type = this.pickType();
-        const at = roadPoint(track, z, laneOffset(track, ED.VEHICLES[type.id], dir));
+        const line = this.open ? this.between(ED.lineRange(track, ED.VEHICLES[type.id], dir)) : laneOffset(track, ED.VEHICLES[type.id], dir);
+        const at = roadPoint(track, z, line);
         if (Math.hypot(at.x - player.x, at.z - player.z) < PLAYER_CLEAR - 5) continue;
-        if (this.vehicles.some(v => Math.hypot(v.x - at.x, v.z - at.z) < SPAWN_GAP)) continue;
-        const kmh = track.course.traffic.speed * type.speed * (1 - SPEED_SPREAD / 2 + r() * SPEED_SPREAD);
-        this.addVehicle(type.id, dir, z, Math.min(kmh, type.maxKmh));
+        if (this.vehicles.some(v => Math.hypot(v.x - at.x, v.z - at.z) < gap)) continue;
+        const kmh = track.course.traffic.speed * type.speed * (1 - spread / 2 + r() * spread);
+        this.addVehicle(type.id, dir, z, Math.min(kmh, type.maxKmh), line);
       }
       this.filled = true;
     }
@@ -512,5 +552,5 @@
     }
   }
 
-  Object.assign(ED, { Traffic, laneOffset, vehicleHalfLength: halfLength, bumpBodies: bump, TRAFFIC_TYPES: TYPES });
+  Object.assign(ED, { Traffic, laneOffset, bodyVelocity: velocityOf, vehicleHalfLength: halfLength, bumpBodies: bump, TRAFFIC_TYPES: TYPES });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

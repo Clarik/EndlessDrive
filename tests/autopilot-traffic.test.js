@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const ED = require('./load');
 const { selfDriving, DT } = require('./selfdriving');
 
-for (const courseId of ['mountain', 'country']) {
+for (const courseId of ['mountain', 'country', 'runway']) {
   for (const automatic of [false, true]) {
     test(`self-driving on the ${courseId} course goes a long way without hitting traffic${automatic ? ', automatic' : ''}`, () => {
       const run = selfDriving(courseId, { traffic: true, automatic });
@@ -21,14 +21,14 @@ for (const courseId of ['mountain', 'country']) {
       assert.strictEqual(stats.offRoad + stats.crashes + stats.rescues + stats.fenceHits, 0, info);
       assert.ok(stats.worstOffset + car.spec.halfWidth < track.roadHalfWidth + 0.1, 'wheels off the edge: ' + info);
       assert.ok(stats.followed > 0, 'never had to follow anyone: ' + info);
-      assert.ok(path > { mountain: 1800, country: 3000 }[courseId], 'too slow: ' + info);
+      assert.ok(path > { mountain: 1800, country: 3000, runway: 5000 }[courseId], 'too slow: ' + info);
     });
   }
 }
 
 for (const vehicle of ED.VEHICLE_ORDER.filter(id => id !== 'car')) {
   test(`self-driving the ${vehicle} among traffic hits no one`, () => {
-    for (const courseId of ['mountain', 'country']) {
+    for (const courseId of ['mountain', 'country', 'runway']) {
       const run = selfDriving(courseId, { traffic: true, vehicle });
       for (let t = 0; t < 100; t += DT) run.step();
       assert.strictEqual(run.stats.trafficHits + run.traffic.stats.bumps, 0, `${courseId}: ${JSON.stringify(run.stats)}`);

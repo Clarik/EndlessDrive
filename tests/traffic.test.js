@@ -1,4 +1,4 @@
-// Two-way traffic on the Mountain road and the Normal road.
+// Two-way traffic in lanes, on the Mountain road and the Normal road. (The Runway: swarm.test.js.)
 const test = require('node:test');
 const assert = require('node:assert');
 const ED = require('./load');
@@ -33,14 +33,14 @@ const alongLane = (track, v) => {
   return v.dir * (vel.x * s * n + vel.z * n);
 };
 
-test('there is traffic only on the Mountain road and the Normal road', () => {
+test('there is traffic only on the Mountain road, the Normal road and the Runway', () => {
   for (const id of ED.COURSE_ORDER) {
     const track = ED.createTrack(SEED, id);
     const traffic = new ED.Traffic(SEED);
     traffic.setTrack(track);
     const car = onlooker(track, 0);
     for (let t = 0; t < 2; t += DT) traffic.update(DT, car, null);
-    assert.strictEqual(traffic.vehicles.length > 0, TRAFFIC_COURSES.includes(id), id);
+    assert.strictEqual(traffic.vehicles.length > 0, [...TRAFFIC_COURSES, 'runway'].includes(id), id);
   }
 });
 
