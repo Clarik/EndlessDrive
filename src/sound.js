@@ -137,7 +137,8 @@
   const obstacleSound = item => (item.rock || item.house ? 'stone' : item.pole ? 'metal' : 'tree');
 
   // The background of each course.
-  //   wind   : loudness of the wind in the trees or over the rocks; windHz its pitch
+  //   wind   : loudness of the wind in the trees or over the rocks, made from soft noise;
+  //            windHz is the pitch above which it is muffled
   //   birds  : bird songs per 10 seconds; gulls: gull cries per 10 seconds
   //   waves  : loudness of the sea
   const AMBIENCES = {

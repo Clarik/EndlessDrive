@@ -245,7 +245,7 @@
       this.scrape = new NoiseVoice(ctx, this.noise, this.effectsBus, 'bandpass', 2600, 2.5);
 
       // Wind in the trees or over the rocks, rising and falling in slow gusts.
-      this.wind = new NoiseVoice(ctx, this.noise, this.aroundBus, 'bandpass', 500, 0.6);
+      this.wind = new NoiseVoice(ctx, this.softNoise, this.aroundBus, 'lowpass', 500, 0);
       this.gusts = gain(ctx);
       this.wind.gain.disconnect();
       chain(this.wind.gain, this.gusts, this.aroundBus);
@@ -321,7 +321,7 @@
       const around = ED.ambienceOf(track.courseId);
       if (track.courseId !== this.courseId) {
         this.courseId = track.courseId;
-        this.wind.set(now, 1, around.windHz, 0.6);
+        this.wind.set(now, 1, around.windHz);
         glide(this.gusts.gain, around.wind, now, 0.8);
         for (const { depth, share } of this.gustDepths) glide(depth.gain, around.wind * share, now, 0.8);
         this.nextWave = now + 0.5;

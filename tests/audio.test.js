@@ -170,6 +170,9 @@ test('every course plays its own background: birds in the forest, waves and gull
     run(sound, 30, { car, track });
     const a = ED.ambienceOf(courseId);
     assert.ok(Math.abs(sound.gusts.gain.value - a.wind) < 1e-9, `${courseId} wind`);
+    assert.strictEqual(sound.wind.source.buffer, sound.softNoise);
+    assert.strictEqual(sound.wind.filter.type, 'lowpass');
+    assert.ok(sound.wind.filter.frequency.value < 1000, `${courseId}: the wind does not hiss`);
     if (a.waves) assert.ok(waves() >= 6, `${courseId}: waves come and go (${waves()})`);
     else assert.strictEqual(waves(), 0, `${courseId}: no sea`);
     // Each bird chirp or gull cry is a note with its own panner.
