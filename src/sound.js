@@ -187,6 +187,15 @@
       .map(e => e.b);
   }
 
+  // Which vehicles in the traffic are heard, { body, level (0 to 1) }: the `count` nearest. When
+  // there are more, each is quieter by what the next one would have been, so a vehicle fades
+  // out as another gets as near as it is, and none is cut off while you can still hear it.
+  function heardOf(bodies, x, z, count, range) {
+    const near = nearest(bodies, x, z, count + 1, range), gainOf = b => distanceGain(Math.hypot(b.x - x, b.z - z));
+    const next = near.length > count ? gainOf(near[count]) : 0;
+    return near.slice(0, count).map(body => ({ body, level: Math.max(0, gainOf(body) - next) }));
+  }
+
   // Revs for a vehicle in the traffic, only for its sound: rising with its speed.
   function trafficRpm(vehicle) {
     const spec = vehicle.spec;
@@ -242,7 +251,7 @@
 
   Object.assign(ED, {
     ENGINE_SOUNDS, engineSoundOf, firingHz, engineMix, skidLevel, softNoise, SURFACE_SOUNDS, rollingMix, windLevel, windHz,
-    impactLevel, obstacleSound, AMBIENCES, ambienceOf, placeSound, dopplerFactor, distanceGain, nearest, trafficRpm,
+    impactLevel, obstacleSound, AMBIENCES, ambienceOf, placeSound, dopplerFactor, distanceGain, nearest, heardOf, trafficRpm,
     SoundSettings, SOUND_STORAGE_KEY: STORAGE_KEY, DEFAULT_VOLUME,
   });
 })(globalThis.EndlessDrive = globalThis.EndlessDrive || {});

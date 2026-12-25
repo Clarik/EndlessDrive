@@ -146,6 +146,25 @@ test('a passing vehicle sounds higher coming and lower going', () => {
   assert.ok(ED.dopplerFactor(me, still, { x: 0, z: 50 }, { x: 0, z: -1000 }) <= 1.4, 'kept within reason');
 });
 
+test('in a crowd a vehicle fades in and out as others come nearer, and is never cut off', () => {
+  // Nine of them drive past at different speeds and distances; step by step nothing jumps.
+  const bodies = Array.from({ length: 9 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (4 + 2 * i), z: 0, start: 40 * i - 150, speed: 9 + 5 * (i % 4) }));
+  let was = new Map(), jump = 0, swaps = 0;
+  for (let t = 0; t < 30; t += 1 / 60) {
+    for (const b of bodies) b.z = b.start + b.speed * (t - 10);
+    const heard = ED.heardOf(bodies, 0, 0, 4, 150), now = new Map(heard.map(h => [h.body, h.level]));
+    assert.ok(heard.length <= 4 && heard.every(h => h.level >= 0 && h.level <= 1));
+    if (t > 0) for (const b of bodies) jump = Math.max(jump, Math.abs((now.get(b) ?? 0) - (was.get(b) ?? 0)));
+    for (const b of was.keys()) if (!now.has(b)) swaps++;
+    was = now;
+  }
+  assert.ok(swaps > 5, `only ${swaps} swaps`);
+  assert.ok(jump < 0.06, `a jump of ${jump.toFixed(2)}`);
+  // With few about, each is as loud as its distance says.
+  const [one] = ED.heardOf([{ x: 12, z: 0 }], 0, 0, 4, 150);
+  assert.strictEqual(one.level, ED.distanceGain(12));
+});
+
 test('the nearest vehicles are heard, nearest first, within range', () => {
   const bodies = [{ x: 0, z: 90 }, { x: 0, z: 10 }, { x: 0, z: 200 }, { x: 3, z: 0 }];
   assert.deepStrictEqual(ED.nearest(bodies, 0, 0, 2, 150), [bodies[3], bodies[1]]);

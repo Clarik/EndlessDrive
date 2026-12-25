@@ -364,14 +364,14 @@
     }
 
     updateTraffic(now, car, traffic) {
-      const heard = traffic ? ED.nearest(traffic.vehicles, car.x, car.z, TRAFFIC_VOICES, TRAFFIC_RANGE) : [];
+      const levels = new Map(traffic ? ED.heardOf(traffic.vehicles, car.x, car.z, TRAFFIC_VOICES, TRAFFIC_RANGE).map(h => [h.body, h.level]) : []);
       for (const voice of this.trafficVoices) {
-        if (voice.vehicle && !heard.includes(voice.vehicle)) {
+        if (voice.vehicle && !levels.has(voice.vehicle)) {
           voice.vehicle = null;
           glide(voice.gain.gain, 0, now, 0.15);
         }
       }
-      for (const vehicle of heard) {
+      for (const vehicle of levels.keys()) {
         if (this.trafficVoices.some(v => v.vehicle === vehicle)) continue;
         const free = this.trafficVoices.find(v => !v.vehicle);
         if (free) free.vehicle = vehicle;
@@ -388,7 +388,7 @@
         const big = v.spec.id === 'bus' || v.spec.id === 'truck';
         glide(voice.osc.frequency, ED.firingHz(v.spec, ED.trafficRpm(v)) * pitch, now, 0.05);
         glide(voice.tone.frequency, big ? 450 : v.spec.id === 'bike' ? 1600 : 800, now, 0.1);
-        glide(voice.gain.gain, (big ? 0.45 : 0.3) * ED.distanceGain(where.distance), now, 0.08);
+        glide(voice.gain.gain, (big ? 0.45 : 0.3) * levels.get(v), now, 0.08);
         glide(voice.pan.pan, where.pan, now, 0.05);
         const tyres = ED.rollingMix('road', v.speed);
         voice.tyres.set(now, tyres.level, 2 * tyres.hz * pitch);      // brighter than your own: heard from outside
