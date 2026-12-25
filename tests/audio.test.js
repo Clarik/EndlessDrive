@@ -131,7 +131,9 @@ test('the tyres and rushing air are muffled soft noise all around you, and a pas
   assert.strictEqual(sound.rushingAir.filter.type, 'lowpass');
   assert.ok(sound.rushingAir.filter.frequency.value < 1000);
   const [left, right] = [0, 1].map(ear => sound.softNoise.getChannelData(ear));
-  assert.ok(left.some((v, i) => v !== right[i]), 'different in each ear');
+  const alike = left.reduce((sum, v, i) => sum + v * right[i], 0) / left.reduce((sum, v) => sum + v * v, 0);
+  assert.ok(Math.abs(alike) < 0.1, `different in each ear (${alike})`);
+  assert.deepStrictEqual([...right].sort(), [...left].sort(), 'the same loop, started half-way round');
   for (const voice of sound.trafficVoices) {
     assert.strictEqual(voice.tyres.filter.type, 'lowpass');
     assert.strictEqual(voice.gain.channelCount, 1);

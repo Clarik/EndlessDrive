@@ -84,18 +84,18 @@
   // or real wind does. The deepest part (below about 40 Hz) is taken out, because it can't be
   // heard and only shakes the speaker.
   function softNoise(length, sampleRate, random = Math.random) {
-    const blend = Math.min(Math.floor(sampleRate / 4), Math.floor(length / 2));
+    const quarter = Math.floor(sampleRate / 4), blend = Math.min(quarter, Math.floor(length / 2));
     const all = new Float32Array(length + blend);
     const deep = 1 - Math.exp(-2 * Math.PI * 40 / sampleRate);
     let a = 0, b = 0, c = 0, low = 0;
-    for (let i = -sampleRate / 4; i < all.length; i++) {      // the first quarter second only settles it
+    for (let i = -quarter; i < all.length; i++) {      // the first quarter second only settles it
       const white = random() * 2 - 1;
       a = 0.99765 * a + 0.0990460 * white;                    // Paul Kellet's pink noise filter
       b = 0.96300 * b + 0.2965164 * white;
       c = 0.57000 * c + 1.0526913 * white;
       const pink = a + b + c + 0.1848 * white;
       low += deep * (pink - low);
-      if (i >= 0) all[Math.floor(i)] = pink - low;
+      if (i >= 0) all[i] = pink - low;
     }
     // What would have come after the end is blended into the start, so the loop has no click.
     const out = all.slice(0, length);
@@ -104,7 +104,7 @@
       out[i] = all[i] * Math.sqrt(t) + all[length + i] * Math.sqrt(1 - t);
     }
     let sum = 0;
-    for (const v of out) sum += v * v;
+    for (let i = 0; i < length; i++) sum += out[i] * out[i];
     const scale = sum > 0 ? 0.25 / Math.sqrt(sum / length) : 0;
     for (let i = 0; i < length; i++) out[i] *= scale;
     return out;

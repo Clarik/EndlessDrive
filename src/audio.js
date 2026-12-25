@@ -31,11 +31,16 @@
     return buffer;
   }
 
-  // Soft noise, different in each ear, so it is around you and not in the middle of your head.
+  // Soft noise, different in each ear, so it is around you and not in the middle of your head:
+  // the right ear hears what the left one hears half a loop later (making it twice would hold
+  // up the first click).
   function makeSoftNoise(ctx) {
     const length = Math.floor(ctx.sampleRate * NOISE_SECONDS);
     const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
-    for (const ear of [0, 1]) buffer.getChannelData(ear).set(ED.softNoise(length, ctx.sampleRate));
+    const noise = ED.softNoise(length, ctx.sampleRate), half = Math.floor(length / 2);
+    buffer.getChannelData(0).set(noise);
+    buffer.getChannelData(1).set(noise.subarray(half));
+    buffer.getChannelData(1).set(noise.subarray(0, half), length - half);
     return buffer;
   }
 
